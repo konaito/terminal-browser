@@ -1,5 +1,23 @@
 import puppeteer, { type Browser, type CDPSession, type Page } from "puppeteer";
 import type { PageLike, TabInfo, TabsLike } from "./actions.js";
+import { CHROME_HTML } from "./chromeui.js";
+
+export type ChromeUiAction =
+  | { type: "select"; n: number }
+  | { type: "close"; n: number }
+  | { type: "new" }
+  | { type: "back" }
+  | { type: "forward" }
+  | { type: "reload" }
+  | { type: "focus" }
+  | { type: "blur" }
+  | { type: "navigate"; url: string };
+
+export interface ChromeState {
+  tabs: { title: string; active: boolean }[];
+  url: string;
+  loading: boolean;
+}
 
 /** puppeteer/CDPの薄いアダプタ。タブ管理とscreencastの付け替えを担う。 */
 export class BrowserAdapter implements TabsLike {
@@ -9,6 +27,10 @@ export class BrowserAdapter implements TabsLike {
   private frameCb: ((png: Buffer) => void) | null = null;
   private stateCb: ((url: string, loading: boolean) => void) | null = null;
   private tabsCb: ((tabs: TabInfo[]) => void) | null = null;
+  private chromePage: Page | null = null;
+  private chromeCdp: CDPSession | null = null;
+  private chromeFrameCb: ((png: Buffer) => void) | null = null;
+  private chromeShotQueued = false;
   private viewport: { width: number; height: number };
 
   private constructor(
@@ -114,6 +136,79 @@ export class BrowserAdapter implements TabsLike {
 
   onTabsChange(cb: (tabs: TabInfo[]) => void): void {
     this.tabsCb = cb;
+  }
+
+  // --- chrome UI（上部バー）を専用ページとしてレンダリングする ---
+
+  async initChrome(
+    width: number,
+    height: number,
+    onAction: (a: ChromeUiAction) => void,
+    onFrame: (png: Buffer) => void,
+  ): Promise<void> {
+    this.chromeFrameCb = onFrame;
+    const page = await this.browser.newPage();
+    this.chromePage = page;
+    await page.setViewport({ width, height });
+    await page.exposeFunction("tbAction", (a: ChromeUiAction) => {
+      onAction(a);
+      void this.refreshChrome(); // hover/focus等の見た目変化を反映
+    });
+    await page.setContent(CHROME_HTML, { waitUntil: "domcontentloaded" });
+    this.chromeCdp = await page.createCDPSession();
+    await this.page.bringToFront().catch(() => {}); // screencastはコンテンツ側に返す
+    await this.refreshChrome();
+  }
+
+  async setChromeState(state: ChromeState): Promise<void> {
+    await this.chromePage
+      ?.evaluate((s) => {
+        (window as unknown as { tbSetState: (v: unknown) => void }).tbSetState(s);
+      }, state)
+      .catch(() => {});
+    await this.refreshChrome();
+  }
+
+  async chromeMouse(event: "press" | "release" | "move", x: number, y: number): Promise<void> {
+    const mouse = this.chromePage?.mouse;
+    if (!mouse) return;
+    await mouse.move(x, y).catch(() => {});
+    if (event === "press") await mouse.down().catch(() => {});
+    if (event === "release") await mouse.up().catch(() => {});
+    await this.refreshChrome();
+  }
+
+  async chromeKey(params: Record<string, unknown>): Promise<void> {
+    await this.chromeCdp?.send("Input.dispatchKeyEvent", params as never).catch(() => {});
+    await this.refreshChrome();
+  }
+
+  async focusUrl(): Promise<void> {
+    await this.chromePage
+      ?.evaluate(() => document.getElementById("url")?.focus())
+      .catch(() => {});
+    await this.refreshChrome();
+  }
+
+  async blurChrome(): Promise<void> {
+    await this.chromePage
+      ?.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      .catch(() => {});
+    await this.refreshChrome();
+  }
+
+  /** chromeページを撮り直して描画コールバックへ流す（連打はまとめる）。 */
+  private async refreshChrome(): Promise<void> {
+    if (!this.chromePage || !this.chromeFrameCb || this.chromeShotQueued) return;
+    this.chromeShotQueued = true;
+    try {
+      const png = (await this.chromePage.screenshot({ type: "png" })) as Buffer;
+      this.chromeFrameCb(Buffer.from(png));
+    } catch {
+      // ページ遷移中などは無視
+    } finally {
+      this.chromeShotQueued = false;
+    }
   }
 
   async back(): Promise<void> {

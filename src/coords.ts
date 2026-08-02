@@ -24,6 +24,23 @@ export class Geometry {
     };
   }
 
+  /** chrome領域（上2行）のピクセルサイズ。 */
+  chromeSize(): { width: number; height: number } {
+    return {
+      width: this.size.pxWidth,
+      height: Math.ceil(this.cellHeight) * CHROME_ROWS,
+    };
+  }
+
+  /** 1-basedセル座標をchrome領域内ピクセル（セル中心）へ。chrome行以外はnull。 */
+  cellToChromePx(col: number, row: number): { x: number; y: number } | null {
+    if (row > CHROME_ROWS) return null;
+    return {
+      x: Math.floor((col - 0.5) * this.cellWidth),
+      y: Math.floor((row - 0.5) * this.cellHeight),
+    };
+  }
+
   /** 1-basedセル座標をコンテンツ領域内ピクセル（セル中心）へ。chrome行ならnull。 */
   cellToContentPx(col: number, row: number): { x: number; y: number } | null {
     if (row <= CHROME_ROWS) return null;

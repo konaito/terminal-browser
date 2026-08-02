@@ -33,3 +33,14 @@ describe("Geometry cellToContentPx", () => {
     expect(px).toEqual({ x: 935, y: 456 });
   });
 });
+
+describe("Geometry cellToChromePx", () => {
+  test("chrome rows map to chrome-local pixels (cell center)", () => {
+    expect(geo.cellToChromePx(40, 1)).toEqual({ x: 912, y: 21 });
+    expect(geo.cellToChromePx(10, 2)).toEqual({ x: 219, y: 65 });
+  });
+
+  test("content rows are outside chrome", () => {
+    expect(geo.cellToChromePx(1, 3)).toBeNull();
+  });
+});
