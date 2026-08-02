@@ -33,6 +33,23 @@ describe("Session keys", () => {
       .toContainEqual({ type: "tabNext" });
   });
 
+  test("ctrl+c quits like any terminal program", () => {
+    expect(makeSession().handleTerm({ type: "key", key: "c", ctrl: true }))
+      .toContainEqual({ type: "quit" });
+  });
+
+  test("ctrl+c quits even while the url input is focused", () => {
+    const s = makeSession();
+    s.setChromeFocus(true);
+    expect(s.handleTerm({ type: "key", key: "c", ctrl: true }))
+      .toContainEqual({ type: "quit" });
+  });
+
+  test("ctrl+w closes the active tab", () => {
+    expect(makeSession().handleTerm({ type: "key", key: "w", ctrl: true }))
+      .toContainEqual({ type: "tabCloseActive" });
+  });
+
   test("ctrl+l focuses the chrome url input", () => {
     expect(makeSession().handleTerm({ type: "key", key: "l", ctrl: true }))
       .toContainEqual({ type: "chromeFocusUrl" });

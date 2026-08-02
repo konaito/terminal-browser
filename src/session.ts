@@ -10,6 +10,7 @@ export type Command =
   | { type: "setViewport"; width: number; height: number }
   | { type: "tabNew" }
   | { type: "tabNext" }
+  | { type: "tabCloseActive" }
   | { type: "chromeMouse"; event: "press" | "release" | "move"; x: number; y: number }
   | { type: "chromeKey"; params: Record<string, unknown> }
   | { type: "chromeFocusUrl" }
@@ -73,7 +74,10 @@ export class Session {
     if (ev.type === "key" && ev.ctrl) {
       switch (ev.key) {
         case "q":
+        case "c":
           return [{ type: "quit" }];
+        case "w":
+          return [{ type: "tabCloseActive" }];
         case "r":
           return [{ type: "reload" }];
         case "t":

@@ -17,7 +17,7 @@ const HELP = `Usage: terminal-browser [open] <url> [--headless] [--split right|l
 Actions: snapshot / click <sel|@ref> / fill <sel> <text> / type / eval <js>
          read / open <url> / info / tab [new|list|close|<n>]
 
-Keys: Ctrl+L url bar / Ctrl+R reload / Ctrl+T new tab / Ctrl+N next tab / Ctrl+Q quit
+Keys: Ctrl+L url / Ctrl+R reload / Ctrl+T new tab / Ctrl+N next tab / Ctrl+W close tab / Ctrl+C or Ctrl+Q quit
 Requires a kitty-graphics-capable terminal (kitty, ghostty, WezTerm, ...).
 `;
 
