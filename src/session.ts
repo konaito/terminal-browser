@@ -2,155 +2,142 @@ import type { TermEvent } from "./ansi.js";
 import { Geometry, type TermSize } from "./coords.js";
 import { deleteImage, encodePngFrame } from "./kitty.js";
 import { toCdpKeyEvents } from "./keys.js";
-import {
-  hitAt,
-  renderNavBar,
-  renderTabBar,
-  type ChromeAction,
-  type HitRegion,
-  type TabEntry,
-} from "./chrome.js";
-import { normalizeUrl } from "./url.js";
 
 export type Command =
   | { type: "cdp"; method: string; params: Record<string, unknown> }
   | { type: "write"; data: string }
-  | { type: "navigate"; url: string }
   | { type: "reload" }
   | { type: "setViewport"; width: number; height: number }
   | { type: "tabNew" }
   | { type: "tabNext" }
-  | { type: "tabSelect"; n: number }
-  | { type: "tabClose"; n: number }
-  | { type: "back" }
-  | { type: "forward" }
+  | { type: "chromeMouse"; event: "press" | "release" | "move"; x: number; y: number }
+  | { type: "chromeKey"; params: Record<string, unknown> }
+  | { type: "chromeFocusUrl" }
+  | { type: "chromeBlur" }
   | { type: "quit" };
 
 const WHEEL_DELTA = 120;
+const CONTENT_IDS = [1, 2] as const;
+const CHROME_IDS = [3, 4] as const;
+
+/** フレーム列をチラつきなしで描くための状態（ID交互切替+重複skip）。 */
+class FrameLane {
+  private last: Buffer | null = null;
+  private current = 0;
+
+  constructor(
+    private ids: readonly [number, number],
+    private row: number,
+  ) {}
+
+  draw(png: Buffer): Command[] {
+    if (this.last?.equals(png)) return [];
+    this.last = png;
+    const prev = this.current;
+    this.current = this.current === this.ids[0] ? this.ids[1] : this.ids[0];
+    // 新フレームを重ねてから旧フレームを消すことでチラつきを防ぐ
+    const data =
+      `\x1b[${this.row};1H` +
+      encodePngFrame(png, { imageId: this.current }) +
+      (prev === 0 ? "" : deleteImage(prev));
+    return [{ type: "write", data }];
+  }
+
+  invalidate(): void {
+    this.last = null;
+  }
+}
 
 /**
- * ブラウザセッションの状態機械。端末イベント・ブラウザイベントを受け取り、
- * 実行すべき効果（CDP呼び出し / TTY書き込み / ナビゲーション）をデータとして返す。
+ * ブラウザセッションの状態機械。端末イベントを受け取り、実行すべき効果
+ * （CDP呼び出し / TTY書き込み / chromeページへの転送）をデータとして返す。
+ * chrome UI（上2行）はChromiumでレンダリングされるため、ここではクリックや
+ * キーを座標変換して転送するだけでヒットテストは持たない。
  */
 export class Session {
   private geo: Geometry;
-  private size: TermSize;
-  private url: string;
-  private loading = false;
-  private mode: "browse" | "input" = "browse";
-  private input = "";
   private pressedButtons = 0;
-  private lastFrame: Buffer | null = null;
-  private frameId = 0;
-  private tabs: TabEntry[] = [{ title: "", active: true }];
-  private tabHits: HitRegion[] = [];
-  private navHits: HitRegion[] = [];
+  private chromeFocus = false;
+  private content = new FrameLane(CONTENT_IDS, 3);
+  private chrome = new FrameLane(CHROME_IDS, 1);
 
-  constructor(opts: { url: string; size: TermSize }) {
-    this.url = opts.url;
-    this.size = opts.size;
+  constructor(opts: { size: TermSize }) {
     this.geo = new Geometry(opts.size);
+  }
+
+  setChromeFocus(focused: boolean): void {
+    this.chromeFocus = focused;
   }
 
   handleTerm(ev: TermEvent): Command[] {
     if (ev.type === "key" && ev.ctrl) {
-      if (ev.key === "q") return [{ type: "quit" }];
-      if (ev.key === "r") return [{ type: "reload" }];
-      if (ev.key === "t") return [{ type: "tabNew" }];
-      if (ev.key === "n") return [{ type: "tabNext" }];
-      if (ev.key === "l") {
-        this.mode = "input";
-        this.input = "";
-        return [this.barWrite()];
+      switch (ev.key) {
+        case "q":
+          return [{ type: "quit" }];
+        case "r":
+          return [{ type: "reload" }];
+        case "t":
+          return [{ type: "tabNew" }];
+        case "n":
+          return [{ type: "tabNext" }];
+        case "l":
+          return [{ type: "chromeFocusUrl" }];
       }
     }
-    if (ev.type === "mouse" && ev.action === "press" && ev.row <= 2) {
-      return this.handleChromeClick(ev.col, ev.row);
-    }
-    if (this.mode === "input") return this.handleInputMode(ev);
     switch (ev.type) {
-      case "mouse":
-        return this.forwardMouse(ev);
+      case "mouse": {
+        const chromePx = this.geo.cellToChromePx(ev.col, ev.row);
+        if (chromePx) {
+          return [{ type: "chromeMouse", event: ev.action, x: chromePx.x, y: chromePx.y }];
+        }
+        const blur: Command[] =
+          this.chromeFocus && ev.action === "press" ? [{ type: "chromeBlur" }] : [];
+        if (this.chromeFocus && ev.action === "press") this.chromeFocus = false;
+        return [...blur, ...this.forwardMouse(ev)];
+      }
       case "wheel":
         return this.forwardWheel(ev);
       case "text":
       case "key":
-        return toCdpKeyEvents(ev).map((params) => ({
-          type: "cdp" as const,
-          method: "Input.dispatchKeyEvent",
-          params: params as unknown as Record<string, unknown>,
-        }));
+        return toCdpKeyEvents(ev).map((params) =>
+          this.chromeFocus
+            ? { type: "chromeKey" as const, params: params as unknown as Record<string, unknown> }
+            : {
+                type: "cdp" as const,
+                method: "Input.dispatchKeyEvent",
+                params: params as unknown as Record<string, unknown>,
+              },
+        );
       default:
         return [];
     }
   }
 
   handleFrame(png: Buffer): Command[] {
-    if (this.lastFrame?.equals(png)) return []; // 変化のないフレームは描かない
-    this.lastFrame = png;
-    const id = this.frameId === 1 ? 2 : 1;
-    const prev = this.frameId;
-    this.frameId = id;
-    // 新フレームを重ねてから旧フレームを消すことでチラつきを防ぐ
-    const data =
-      "\x1b[3;1H" +
-      encodePngFrame(png, { imageId: id }) +
-      (prev === 0 ? "" : deleteImage(prev));
-    return [{ type: "write", data }];
+    return this.content.draw(png);
+  }
+
+  handleChromeFrame(png: Buffer): Command[] {
+    return this.chrome.draw(png);
   }
 
   handleResize(size: TermSize): Command[] {
-    this.size = size;
     this.geo = new Geometry(size);
+    this.content.invalidate();
+    this.chrome.invalidate();
     const { width, height } = this.geo.contentSize();
-    return [{ type: "setViewport", width, height }, this.barWrite()];
-  }
-
-  handleTabsChange(tabs: TabEntry[]): Command[] {
-    this.tabs = tabs.length ? tabs : this.tabs;
-    this.lastFrame = null; // タブ切替後のフレームは必ず描く
-    return [this.barWrite()];
-  }
-
-  handleUrlChange(url: string, loading: boolean): Command[] {
-    this.url = url;
-    this.loading = loading;
-    return [this.barWrite()];
+    return [{ type: "setViewport", width, height }];
   }
 
   contentSize(): { width: number; height: number } {
     return this.geo.contentSize();
   }
 
-  private handleInputMode(ev: TermEvent): Command[] {
-    if (ev.type === "text") {
-      this.input += ev.text;
-      return [this.barWrite()];
-    }
-    if (ev.type === "key") {
-      if (ev.key === "Backspace") {
-        this.input = this.input.slice(0, -1);
-        return [this.barWrite()];
-      }
-      if (ev.key === "Enter") {
-        this.mode = "browse";
-        const target = this.input.trim();
-        this.input = "";
-        if (!target) return [this.barWrite()];
-        return [{ type: "navigate", url: normalizeUrl(target) }, this.barWrite()];
-      }
-      if (ev.key === "Escape") {
-        this.mode = "browse";
-        this.input = "";
-        return [this.barWrite()];
-      }
-    }
-    return [];
+  chromeSize(): { width: number; height: number } {
+    return this.geo.chromeSize();
   }
 
-  private forwardMouse(
-    ev: Extract<TermEvent, { type: "mouse" }>,
-  ): Command[] {
+  private forwardMouse(ev: Extract<TermEvent, { type: "mouse" }>): Command[] {
     const px = this.geo.cellToContentPx(ev.col, ev.row);
     if (!px) return [];
     const typeMap = {
@@ -171,9 +158,7 @@ export class Session {
     return [{ type: "cdp", method: "Input.dispatchMouseEvent", params }];
   }
 
-  private forwardWheel(
-    ev: Extract<TermEvent, { type: "wheel" }>,
-  ): Command[] {
+  private forwardWheel(ev: Extract<TermEvent, { type: "wheel" }>): Command[] {
     const px = this.geo.cellToContentPx(ev.col, ev.row);
     if (!px) return [];
     return [
@@ -189,44 +174,5 @@ export class Session {
         },
       },
     ];
-  }
-
-  /** chrome行（タブバー+ナビバー）のクリックをアクションに解決する。 */
-  private handleChromeClick(col: number, row: number): Command[] {
-    const action: ChromeAction | null =
-      row === 1 ? hitAt(col, this.tabHits) : hitAt(col, this.navHits);
-    if (!action) return [];
-    switch (action.type) {
-      case "select":
-        return [{ type: "tabSelect", n: action.n }];
-      case "close":
-        return [{ type: "tabClose", n: action.n }];
-      case "new":
-        return [{ type: "tabNew" }];
-      case "back":
-        return [{ type: "back" }];
-      case "forward":
-        return [{ type: "forward" }];
-      case "reload":
-        return [{ type: "reload" }];
-      case "focusUrl":
-        this.mode = "input";
-        this.input = "";
-        return [this.barWrite()];
-    }
-  }
-
-  private barWrite(): Command & { type: "write" } {
-    const bar = renderTabBar(this.tabs, this.size.cols);
-    this.tabHits = bar.hits;
-    const nav = renderNavBar({
-      mode: this.mode,
-      url: this.url,
-      input: this.input,
-      cols: this.size.cols,
-      loading: this.loading,
-    });
-    this.navHits = nav.hits;
-    return { type: "write", data: bar.text + nav.text };
   }
 }

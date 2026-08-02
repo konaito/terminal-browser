@@ -100,11 +100,17 @@ describe("TUI pipeline with injected streams", () => {
     expect(output.data).toContain("\x1b[3;1H"); // コンテンツはchrome2行の下
   }, 30000);
 
-  test("chrome shows the url bar and tab bar", async () => {
-    await until(() => output.data.includes("file:///"), 5000, "url in nav bar");
-    expect(output.data).toContain("◀"); // ナビボタン
-    expect(output.data).toContain("[+]"); // タブ追加ボタン
-    expect(output.data).toContain("*1:"); // アクティブタブ
+  test("chrome ui is rendered as pixels above the content", async () => {
+    // chrome UIはid=3/4のkitty画像として上部に描かれる
+    await until(
+      () => /\x1b_Ga=T,f=100,i=[34],/.test(output.data),
+      15000,
+      "chrome frame",
+    );
+    const m = output.data.match(/\x1b_Ga=T,f=100,i=[34],q=2,m=[01];([A-Za-z0-9+/=]+)/);
+    expect(m).not.toBeNull();
+    const png = Buffer.from(m![1], "base64");
+    expect(png.subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
   }, 30000);
 
   test("terminal mouse click reaches the page", async () => {

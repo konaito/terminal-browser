@@ -1,6 +1,6 @@
 import { ActionRunner } from "./actions.js";
 import { AnsiParser } from "./ansi.js";
-import { BrowserAdapter } from "./browser.js";
+import { BrowserAdapter, type ChromeUiAction } from "./browser.js";
 import type { TermSize } from "./coords.js";
 import { instancesDir, socketPath } from "./registry.js";
 import { startServer, type ServerHandle } from "./server.js";
@@ -68,8 +68,9 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
   const size: TermSize = { cols, rows, pxWidth: px.width, pxHeight: px.height };
 
   const url = normalizeUrl(rawUrl);
-  const session = new Session({ url, size });
+  const session = new Session({ size });
   const content = session.contentSize();
+  const chrome = session.chromeSize();
   const browser = await BrowserAdapter.launch(content.width, content.height);
   const server = await serveActions(browser);
 
@@ -96,9 +97,6 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
         case "cdp":
           void browser.send(cmd.method, cmd.params);
           break;
-        case "navigate":
-          void browser.navigate(cmd.url);
-          break;
         case "reload":
           void browser.reload();
           break;
@@ -106,29 +104,70 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
           void browser.setViewport(cmd.width, cmd.height);
           break;
         case "tabNew":
-          void browser
-            .newTab("about:blank")
-            .then(() => run(session.handleTerm({ type: "key", key: "l", ctrl: true })));
+          void browser.newTab("about:blank").then(() => browser.focusUrl());
           break;
         case "tabNext":
           void browser.nextTab();
           break;
-        case "tabSelect":
-          void browser.select(cmd.n);
+        case "chromeMouse":
+          void browser.chromeMouse(cmd.event, cmd.x, cmd.y);
           break;
-        case "tabClose":
-          void browser.close(cmd.n).catch(() => {}); // 最後のタブは閉じない
+        case "chromeKey":
+          void browser.chromeKey(cmd.params);
           break;
-        case "back":
-          void browser.back();
+        case "chromeFocusUrl":
+          void browser.focusUrl();
           break;
-        case "forward":
-          void browser.forward();
+        case "chromeBlur":
+          void browser.blurChrome();
           break;
         case "quit":
           void quit();
           break;
       }
+    }
+  };
+
+  /** ブラウザ側の状態をchrome UIページへ反映する。 */
+  let loading = false;
+  const pushChromeState = async () => {
+    const tabs = await browser.list().catch(() => []);
+    await browser.setChromeState({
+      tabs: tabs.map((t) => ({ title: t.title || t.url, active: t.active })),
+      url: browser.page.url(),
+      loading,
+    });
+  };
+
+  const onChromeAction = (a: ChromeUiAction) => {
+    switch (a.type) {
+      case "select":
+        void browser.select(a.n);
+        break;
+      case "close":
+        void browser.close(a.n).catch(() => {}); // 最後のタブは閉じない
+        break;
+      case "new":
+        void browser.newTab("about:blank").then(() => browser.focusUrl());
+        break;
+      case "back":
+        void browser.back();
+        break;
+      case "forward":
+        void browser.forward();
+        break;
+      case "reload":
+        void browser.reload();
+        break;
+      case "focus":
+        session.setChromeFocus(true);
+        break;
+      case "blur":
+        session.setChromeFocus(false);
+        break;
+      case "navigate":
+        void browser.navigate(normalizeUrl(a.url)).then(pushChromeState);
+        break;
     }
   };
 
@@ -149,18 +188,17 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
     );
   });
 
-  browser.onStateChange((u, loading) => run(session.handleUrlChange(u, loading)));
-  browser.onTabsChange((tabs) =>
-    run(
-      session.handleTabsChange(
-        tabs.map((t) => ({ title: t.title || t.url.replace(/^https?:\/\//, "").slice(0, 14) || "new tab", active: t.active })),
-      ),
-    ),
-  );
-  run(session.handleUrlChange(url, true));
+  browser.onStateChange((u, isLoading) => {
+    loading = isLoading;
+    void pushChromeState();
+  });
+  browser.onTabsChange(() => void pushChromeState());
+
   await browser.startScreencast((png) => run(session.handleFrame(png)));
+  await browser.initChrome(chrome.width, chrome.height, onChromeAction, (png) =>
+    run(session.handleChromeFrame(png)),
+  );
   await browser.navigate(url);
-  run(session.handleUrlChange(browser.page.url(), false));
-  await browser.notifyTabs();
+  await pushChromeState();
   return done;
 }
