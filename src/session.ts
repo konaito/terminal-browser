@@ -2,7 +2,14 @@ import type { TermEvent } from "./ansi.js";
 import { Geometry, type TermSize } from "./coords.js";
 import { deleteImage, encodePngFrame } from "./kitty.js";
 import { toCdpKeyEvents } from "./keys.js";
-import { renderStatusBar } from "./statusbar.js";
+import {
+  hitAt,
+  renderNavBar,
+  renderTabBar,
+  type ChromeAction,
+  type HitRegion,
+  type TabEntry,
+} from "./chrome.js";
 import { normalizeUrl } from "./url.js";
 
 export type Command =
@@ -13,6 +20,10 @@ export type Command =
   | { type: "setViewport"; width: number; height: number }
   | { type: "tabNew" }
   | { type: "tabNext" }
+  | { type: "tabSelect"; n: number }
+  | { type: "tabClose"; n: number }
+  | { type: "back" }
+  | { type: "forward" }
   | { type: "quit" };
 
 const WHEEL_DELTA = 120;
@@ -31,7 +42,9 @@ export class Session {
   private pressedButtons = 0;
   private lastFrame: Buffer | null = null;
   private frameId = 0;
-  private tab = { index: 1, count: 1 };
+  private tabs: TabEntry[] = [{ title: "", active: true }];
+  private tabHits: HitRegion[] = [];
+  private navHits: HitRegion[] = [];
 
   constructor(opts: { url: string; size: TermSize }) {
     this.url = opts.url;
@@ -50,6 +63,9 @@ export class Session {
         this.input = "";
         return [this.barWrite()];
       }
+    }
+    if (ev.type === "mouse" && ev.action === "press" && ev.row <= 2) {
+      return this.handleChromeClick(ev.col, ev.row);
     }
     if (this.mode === "input") return this.handleInputMode(ev);
     switch (ev.type) {
@@ -77,7 +93,7 @@ export class Session {
     this.frameId = id;
     // 新フレームを重ねてから旧フレームを消すことでチラつきを防ぐ
     const data =
-      "\x1b[2;1H" +
+      "\x1b[3;1H" +
       encodePngFrame(png, { imageId: id }) +
       (prev === 0 ? "" : deleteImage(prev));
     return [{ type: "write", data }];
@@ -90,17 +106,15 @@ export class Session {
     return [{ type: "setViewport", width, height }, this.barWrite()];
   }
 
-  handleTabsChange(index: number, count: number): Command[] {
-    this.tab = { index, count };
+  handleTabsChange(tabs: TabEntry[]): Command[] {
+    this.tabs = tabs.length ? tabs : this.tabs;
     this.lastFrame = null; // タブ切替後のフレームは必ず描く
-    if (this.mode === "input") return [];
     return [this.barWrite()];
   }
 
   handleUrlChange(url: string, loading: boolean): Command[] {
     this.url = url;
     this.loading = loading;
-    if (this.mode === "input") return []; // 入力中のバーは上書きしない
     return [this.barWrite()];
   }
 
@@ -177,17 +191,42 @@ export class Session {
     ];
   }
 
+  /** chrome行（タブバー+ナビバー）のクリックをアクションに解決する。 */
+  private handleChromeClick(col: number, row: number): Command[] {
+    const action: ChromeAction | null =
+      row === 1 ? hitAt(col, this.tabHits) : hitAt(col, this.navHits);
+    if (!action) return [];
+    switch (action.type) {
+      case "select":
+        return [{ type: "tabSelect", n: action.n }];
+      case "close":
+        return [{ type: "tabClose", n: action.n }];
+      case "new":
+        return [{ type: "tabNew" }];
+      case "back":
+        return [{ type: "back" }];
+      case "forward":
+        return [{ type: "forward" }];
+      case "reload":
+        return [{ type: "reload" }];
+      case "focusUrl":
+        this.mode = "input";
+        this.input = "";
+        return [this.barWrite()];
+    }
+  }
+
   private barWrite(): Command & { type: "write" } {
-    return {
-      type: "write",
-      data: renderStatusBar({
-        mode: this.mode,
-        url: this.url,
-        input: this.input,
-        cols: this.size.cols,
-        loading: this.loading,
-        tab: this.tab,
-      }),
-    };
+    const bar = renderTabBar(this.tabs, this.size.cols);
+    this.tabHits = bar.hits;
+    const nav = renderNavBar({
+      mode: this.mode,
+      url: this.url,
+      input: this.input,
+      cols: this.size.cols,
+      loading: this.loading,
+    });
+    this.navHits = nav.hits;
+    return { type: "write", data: bar.text + nav.text };
   }
 }

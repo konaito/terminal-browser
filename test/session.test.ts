@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Session, type Command } from "../src/session.ts";
 import { deleteAllImages, deleteImage, encodePngFrame } from "../src/kitty.ts";
+import { hitAt, renderNavBar, renderTabBar } from "../src/chrome.ts";
 
 const SIZE = { cols: 80, rows: 24, pxWidth: 1848, pxHeight: 1044 };
 
@@ -40,7 +41,7 @@ describe("Session mouse forwarding", () => {
         params: {
           type: "mousePressed",
           x: 935,
-          y: 500,
+          y: 456,
           button: "left",
           buttons: 1,
           clickCount: 1,
@@ -73,7 +74,7 @@ describe("Session mouse forwarding", () => {
       row: 13,
     });
     expect(cdpCalls(cmds)[0]).toMatchObject({
-      params: { type: "mouseMoved", x: 935, y: 500 },
+      params: { type: "mouseMoved", x: 935, y: 456 },
     });
   });
 
@@ -89,15 +90,10 @@ describe("Session mouse forwarding", () => {
     expect(cdpCalls(cmds)[0]).toMatchObject({ params: { deltaY: -120 } });
   });
 
-  test("click on status bar row is not forwarded", () => {
-    const cmds = makeSession().handleTerm({
-      type: "mouse",
-      action: "press",
-      button: "left",
-      col: 5,
-      row: 1,
-    });
-    expect(cdpCalls(cmds)).toEqual([]);
+  test("clicks on chrome rows are not forwarded to the page", () => {
+    const s = makeSession();
+    expect(cdpCalls(s.handleTerm({ type: "mouse", action: "press", button: "left", col: 79, row: 1 }))).toEqual([]);
+    expect(cdpCalls(s.handleTerm({ type: "mouse", action: "press", button: "left", col: 30, row: 2 }))).toEqual([]);
   });
 });
 
@@ -170,7 +166,7 @@ describe("Session frames and lifecycle", () => {
     const png = Buffer.from("png");
     const cmds = makeSession().handleFrame(png);
     const write = cmds.find((c) => c.type === "write")!;
-    expect(write.data).toContain("\x1b[2;1H");
+    expect(write.data).toContain("\x1b[3;1H");
     expect(write.data).toContain(encodePngFrame(png, { imageId: 1 }));
   });
 
@@ -201,7 +197,7 @@ describe("Session frames and lifecycle", () => {
 
   test("resize emits viewport update sized to the content area", () => {
     const cmds = makeSession().handleResize({ cols: 100, rows: 30, pxWidth: 2000, pxHeight: 1200 });
-    expect(cmds).toContainEqual({ type: "setViewport", width: 2000, height: 1160 });
+    expect(cmds).toContainEqual({ type: "setViewport", width: 2000, height: 1120 });
   });
 
   test("url change redraws the status bar", () => {
@@ -223,10 +219,82 @@ describe("Session tabs", () => {
     expect(cmds).toContainEqual({ type: "tabNext" });
   });
 
-  test("tab info update redraws the bar with the indicator", () => {
+  test("tab list update redraws the tab bar", () => {
     const s = makeSession();
-    const cmds = s.handleTabsChange(2, 3);
+    const cmds = s.handleTabsChange([
+      { title: "Alpha", active: true },
+      { title: "Beta", active: false },
+    ]);
     const write = cmds.find((c) => c.type === "write")!;
-    expect(write.data).toContain("[2/3]");
+    expect(write.data).toContain("*1:Alpha");
+    expect(write.data).toContain(" 2:Beta");
+  });
+});
+
+describe("Session chrome mouse", () => {
+  function twoTabs() {
+    const s = makeSession();
+    s.handleTabsChange([
+      { title: "Alpha", active: true },
+      { title: "Beta", active: false },
+    ]);
+    return s;
+  }
+  const bar = renderTabBar(
+    [{ title: "Alpha", active: true }, { title: "Beta", active: false }],
+    SIZE.cols,
+  );
+  const nav = renderNavBar({ url: "https://example.com/", mode: "browse", cols: SIZE.cols });
+
+  function colOf(pred: (a: NonNullable<ReturnType<typeof hitAt>>) => boolean): number {
+    const h = bar.hits.find((h) => pred(h.action))!;
+    return h.from;
+  }
+
+  test("clicking a tab label selects that tab", () => {
+    const cmds = twoTabs().handleTerm({
+      type: "mouse", action: "press", button: "left",
+      col: colOf((a) => a.type === "select" && a.n === 2), row: 1,
+    });
+    expect(cmds).toContainEqual({ type: "tabSelect", n: 2 });
+  });
+
+  test("clicking × closes that tab", () => {
+    const cmds = twoTabs().handleTerm({
+      type: "mouse", action: "press", button: "left",
+      col: colOf((a) => a.type === "close" && a.n === 1), row: 1,
+    });
+    expect(cmds).toContainEqual({ type: "tabClose", n: 1 });
+  });
+
+  test("clicking [+] opens a new tab", () => {
+    const cmds = twoTabs().handleTerm({
+      type: "mouse", action: "press", button: "left",
+      col: colOf((a) => a.type === "new"), row: 1,
+    });
+    expect(cmds).toContainEqual({ type: "tabNew" });
+  });
+
+  test("nav buttons: back / forward / reload", () => {
+    const s = twoTabs();
+    const back = nav.hits.find((h) => h.action.type === "back")!.from;
+    const fwd = nav.hits.find((h) => h.action.type === "forward")!.from;
+    const rel = nav.hits.find((h) => h.action.type === "reload")!.from;
+    expect(s.handleTerm({ type: "mouse", action: "press", button: "left", col: back, row: 2 }))
+      .toContainEqual({ type: "back" });
+    expect(s.handleTerm({ type: "mouse", action: "press", button: "left", col: fwd, row: 2 }))
+      .toContainEqual({ type: "forward" });
+    expect(s.handleTerm({ type: "mouse", action: "press", button: "left", col: rel, row: 2 }))
+      .toContainEqual({ type: "reload" });
+  });
+
+  test("clicking the url area focuses the url input", () => {
+    const s = twoTabs();
+    const urlCol = nav.hits.find((h) => h.action.type === "focusUrl")!.from;
+    const cmds = s.handleTerm({ type: "mouse", action: "press", button: "left", col: urlCol, row: 2 });
+    expect(cmds.find((c) => c.type === "write")!.data).toContain("open:");
+    // 以後の文字入力はURL欄へ
+    const after = s.handleTerm({ type: "text", text: "x" });
+    expect(cdpCalls(after)).toEqual([]);
   });
 });

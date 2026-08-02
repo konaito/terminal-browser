@@ -5,7 +5,7 @@ export interface TermSize {
   pxHeight: number;
 }
 
-const STATUS_ROWS = 1;
+const CHROME_ROWS = 2; // タブバー + URLバー
 
 /** 端末セル座標とコンテンツ領域（ステータスバー下）のピクセル座標の相互変換。 */
 export class Geometry {
@@ -20,14 +20,14 @@ export class Geometry {
   contentSize(): { width: number; height: number } {
     return {
       width: this.size.pxWidth,
-      height: this.size.pxHeight - Math.ceil(this.cellHeight) * STATUS_ROWS,
+      height: this.size.pxHeight - Math.ceil(this.cellHeight) * CHROME_ROWS,
     };
   }
 
-  /** 1-basedセル座標をコンテンツ領域内ピクセル（セル中心）へ。ステータスバー上ならnull。 */
+  /** 1-basedセル座標をコンテンツ領域内ピクセル（セル中心）へ。chrome行ならnull。 */
   cellToContentPx(col: number, row: number): { x: number; y: number } | null {
-    if (row <= STATUS_ROWS) return null;
-    const contentRow = row - STATUS_ROWS - 1;
+    if (row <= CHROME_ROWS) return null;
+    const contentRow = row - CHROME_ROWS - 1;
     return {
       x: Math.floor((col - 1 + 0.5) * this.cellWidth),
       y: Math.floor((contentRow + 0.5) * this.cellHeight),

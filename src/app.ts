@@ -113,6 +113,18 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
         case "tabNext":
           void browser.nextTab();
           break;
+        case "tabSelect":
+          void browser.select(cmd.n);
+          break;
+        case "tabClose":
+          void browser.close(cmd.n).catch(() => {}); // 最後のタブは閉じない
+          break;
+        case "back":
+          void browser.back();
+          break;
+        case "forward":
+          void browser.forward();
+          break;
         case "quit":
           void quit();
           break;
@@ -138,10 +150,17 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
   });
 
   browser.onStateChange((u, loading) => run(session.handleUrlChange(u, loading)));
-  browser.onTabsChange((index, count) => run(session.handleTabsChange(index, count)));
+  browser.onTabsChange((tabs) =>
+    run(
+      session.handleTabsChange(
+        tabs.map((t) => ({ title: t.title || t.url.replace(/^https?:\/\//, "").slice(0, 14) || "new tab", active: t.active })),
+      ),
+    ),
+  );
   run(session.handleUrlChange(url, true));
   await browser.startScreencast((png) => run(session.handleFrame(png)));
   await browser.navigate(url);
   run(session.handleUrlChange(browser.page.url(), false));
+  await browser.notifyTabs();
   return done;
 }

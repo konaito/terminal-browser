@@ -8,7 +8,7 @@ export class BrowserAdapter implements TabsLike {
   private cdp: CDPSession | null = null;
   private frameCb: ((png: Buffer) => void) | null = null;
   private stateCb: ((url: string, loading: boolean) => void) | null = null;
-  private tabsCb: ((index: number, count: number) => void) | null = null;
+  private tabsCb: ((tabs: TabInfo[]) => void) | null = null;
   private viewport: { width: number; height: number };
 
   private constructor(
@@ -112,8 +112,21 @@ export class BrowserAdapter implements TabsLike {
     this.stateCb = cb;
   }
 
-  onTabsChange(cb: (index: number, count: number) => void): void {
+  onTabsChange(cb: (tabs: TabInfo[]) => void): void {
     this.tabsCb = cb;
+  }
+
+  async back(): Promise<void> {
+    await this.page.goBack().catch(() => {});
+  }
+
+  async forward(): Promise<void> {
+    await this.page.goForward().catch(() => {});
+  }
+
+  /** タブ一覧の変化（タイトル更新含む）を購読者へ通知する。 */
+  async notifyTabs(): Promise<void> {
+    if (this.tabsCb) this.tabsCb(await this.list());
   }
 
   /** ブラウザ全体を終了する（TabsLike.closeはタブ単位なので別名）。 */
@@ -131,6 +144,7 @@ export class BrowserAdapter implements TabsLike {
     });
     page.on("load", () => {
       if (page === this.page) this.stateCb?.(page.url(), false);
+      void this.notifyTabs(); // タイトル確定を反映
     });
   }
 
@@ -143,8 +157,7 @@ export class BrowserAdapter implements TabsLike {
     }
     await this.page.bringToFront().catch(() => {});
     if (this.frameCb) await this.attachScreencast();
-    const { index, count } = this.tabState();
-    this.tabsCb?.(index, count);
+    await this.notifyTabs();
     this.stateCb?.(this.page.url(), false);
   }
 
