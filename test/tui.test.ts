@@ -97,12 +97,14 @@ describe("TUI pipeline with injected streams", () => {
     await until(() => lastPngFrame(output.data) !== null, 20000, "first frame");
     const png = lastPngFrame(output.data)!;
     expect(png.subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47])); // PNG magic
-    expect(output.data).toContain("hit me".length ? "\x1b[2;1H" : ""); // カーソルはコンテンツ行
+    expect(output.data).toContain("\x1b[3;1H"); // コンテンツはchrome2行の下
   }, 30000);
 
-  test("status bar shows the url and key hints", async () => {
-    await until(() => output.data.includes("file:///"), 5000, "status bar url");
-    expect(output.data).toContain("^Q quit");
+  test("chrome shows the url bar and tab bar", async () => {
+    await until(() => output.data.includes("file:///"), 5000, "url in nav bar");
+    expect(output.data).toContain("◀"); // ナビボタン
+    expect(output.data).toContain("[+]"); // タブ追加ボタン
+    expect(output.data).toContain("*1:"); // アクティブタブ
   }, 30000);
 
   test("terminal mouse click reaches the page", async () => {
