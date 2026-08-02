@@ -107,7 +107,7 @@ describe("TUI pipeline with injected streams", () => {
       15000,
       "chrome frame",
     );
-    const m = output.data.match(/\x1b_Ga=T,f=100,i=[34],q=2,m=[01];([A-Za-z0-9+/=]+)/);
+    const m = output.data.match(/\x1b_Ga=T,f=100,i=[34],q=2,C=1,m=[01];([A-Za-z0-9+/=]+)/);
     expect(m).not.toBeNull();
     const png = Buffer.from(m![1], "base64");
     expect(png.subarray(0, 4)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
