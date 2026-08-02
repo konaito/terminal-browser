@@ -1,7 +1,7 @@
 import { ActionRunner } from "./actions.js";
 import { AnsiParser } from "./ansi.js";
 import { BrowserAdapter, type ChromeUiAction } from "./browser.js";
-import type { TermSize } from "./coords.js";
+import type { PxSize, TermSize } from "./coords.js";
 import { instancesDir, socketPath } from "./registry.js";
 import { startServer, type ServerHandle } from "./server.js";
 import { Session, type Command } from "./session.js";
@@ -32,7 +32,7 @@ function waitPixelSize(
   parser: AnsiParser,
   term: Term,
   input: TermInput,
-): Promise<{ width: number; height: number }> {
+): Promise<PxSize> {
   term.queryPixelSize();
   return new Promise((resolve) => {
     const fallback = setTimeout(() => {

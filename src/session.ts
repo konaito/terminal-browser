@@ -1,5 +1,5 @@
 import type { TermEvent } from "./ansi.js";
-import { Geometry, type TermSize } from "./coords.js";
+import { Geometry, type PxSize, type TermSize } from "./coords.js";
 import { deleteImage, encodePngFrame } from "./kitty.js";
 import { toCdpKeyEvents } from "./keys.js";
 
@@ -127,11 +127,11 @@ export class Session {
     return [{ type: "setViewport", width, height }];
   }
 
-  contentSize(): { width: number; height: number } {
+  contentSize(): PxSize {
     return this.geo.contentSize();
   }
 
-  chromeSize(): { width: number; height: number } {
+  chromeSize(): PxSize {
     return this.geo.chromeSize();
   }
 

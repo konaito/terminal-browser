@@ -13,6 +13,12 @@ export type TermEvent =
 
 const ESC = 0x1b;
 const BUTTONS = ["left", "middle", "right", "none"] as const;
+const ARROWS: Record<string, string> = {
+  A: "ArrowUp",
+  B: "ArrowDown",
+  C: "ArrowRight",
+  D: "ArrowLeft",
+};
 
 function utf8Length(lead: number): number {
   if (lead < 0x80) return 1;
@@ -125,14 +131,8 @@ export class AnsiParser {
       }
       return null;
     }
-    const arrows: Record<string, string> = {
-      A: "ArrowUp",
-      B: "ArrowDown",
-      C: "ArrowRight",
-      D: "ArrowLeft",
-    };
-    if (final in arrows && inner === "") {
-      return { type: "key", key: arrows[final] };
+    if (final in ARROWS && inner === "") {
+      return { type: "key", key: ARROWS[final] };
     }
     return null;
   }

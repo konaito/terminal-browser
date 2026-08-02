@@ -38,6 +38,12 @@ async function ls(): Promise<void> {
   }
 }
 
+function newestSocket(socks: string[]): string {
+  return socks
+    .map((s) => ({ s, t: fs.statSync(s, { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
+    .sort((a, b) => b.t - a.t)[0].s;
+}
+
 async function action(args: string[]): Promise<void> {
   const explicit = process.env.TERMINAL_BROWSER_SOCKET;
   const socks = explicit ? [explicit] : listSockets(instancesDir(process.env));
@@ -45,10 +51,7 @@ async function action(args: string[]): Promise<void> {
     console.error("no running instance (start one with: terminal-browser open <url>)");
     process.exit(1);
   }
-  const newest = socks
-    .map((s) => ({ s, t: fs.statSync(s, { throwIfNoEntry: false })?.mtimeMs ?? 0 }))
-    .sort((a, b) => b.t - a.t)[0].s;
-  const res = await request(newest, args);
+  const res = await request(newestSocket(socks), args);
   if (res.ok) {
     if (res.data) console.log(res.data);
   } else {
