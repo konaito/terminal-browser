@@ -101,10 +101,6 @@ export class BrowserAdapter implements TabsLike {
     await this.select(((this.activeIdx + 1) % this.pages.length) + 1);
   }
 
-  tabState(): { index: number; count: number } {
-    return { index: this.activeIdx + 1, count: this.pages.length };
-  }
-
   // --- page operations (常にアクティブタブに対して) ---
 
   async navigate(url: string): Promise<void> {

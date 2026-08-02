@@ -27,9 +27,13 @@ export function parseArgs(argv: string[]): CliCommand {
   }
   const DIRS: SplitDir[] = ["right", "left", "down", "up"];
   let split: SplitDir | undefined;
+  let headless = false;
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === "--headless") continue;
+    if (argv[i] === "--headless") {
+      headless = true;
+      continue;
+    }
     if (argv[i] === "--split") {
       const dir = argv[i + 1] as SplitDir;
       split = DIRS.includes(dir) ? dir : "right";
@@ -38,7 +42,6 @@ export function parseArgs(argv: string[]): CliCommand {
     }
     positional.push(argv[i]);
   }
-  const headless = argv.includes("--headless");
   const url = positional[0] === "open" ? positional[1] : positional[0];
   const result: CliCommand = { cmd: "open", url };
   if (headless) result.headless = true;

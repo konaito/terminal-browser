@@ -88,6 +88,8 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
     resolveDone();
   };
 
+  const openNewTab = () => browser.newTab("about:blank").then(() => browser.focusUrl());
+
   const run = (cmds: Command[]) => {
     for (const cmd of cmds) {
       switch (cmd.type) {
@@ -104,7 +106,7 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
           void browser.setViewport(cmd.width, cmd.height);
           break;
         case "tabNew":
-          void browser.newTab("about:blank").then(() => browser.focusUrl());
+          void openNewTab();
           break;
         case "tabNext":
           void browser.nextTab();
@@ -148,7 +150,7 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
         void browser.close(a.n).catch(() => {}); // 最後のタブは閉じない
         break;
       case "new":
-        void browser.newTab("about:blank").then(() => browser.focusUrl());
+        void openNewTab();
         break;
       case "back":
         void browser.back();
@@ -188,7 +190,7 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
     );
   });
 
-  browser.onStateChange((u, isLoading) => {
+  browser.onStateChange((_url, isLoading) => {
     loading = isLoading;
     void pushChromeState();
   });

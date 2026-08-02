@@ -99,15 +99,13 @@ export class Session {
         return this.forwardWheel(ev);
       case "text":
       case "key":
-        return toCdpKeyEvents(ev).map((params) =>
-          this.chromeFocus
-            ? { type: "chromeKey" as const, params: params as unknown as Record<string, unknown> }
-            : {
-                type: "cdp" as const,
-                method: "Input.dispatchKeyEvent",
-                params: params as unknown as Record<string, unknown>,
-              },
-        );
+        return toCdpKeyEvents(ev)
+          .map((key) => key as unknown as Record<string, unknown>)
+          .map((params) =>
+            this.chromeFocus
+              ? { type: "chromeKey" as const, params }
+              : { type: "cdp" as const, method: "Input.dispatchKeyEvent", params },
+          );
       default:
         return [];
     }
