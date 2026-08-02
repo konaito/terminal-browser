@@ -68,12 +68,16 @@ export class BrowserAdapter implements TabsLike {
   }
 
   async newTab(url: string): Promise<void> {
-    const page = await this.browser.newPage();
-    await page.setViewport(this.viewport);
-    this.pages.push(page);
-    this.watchPage(page);
-    await page.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
-    await this.select(this.pages.length);
+    try {
+      const page = await this.browser.newPage();
+      await page.setViewport(this.viewport).catch(() => {});
+      this.pages.push(page);
+      this.watchPage(page);
+      await page.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
+      await this.select(this.pages.length);
+    } catch {
+      // ブラウザ終了後などは黙って無視（TUIを巻き込んで落とさない）
+    }
   }
 
   async list(): Promise<TabInfo[]> {
@@ -117,17 +121,21 @@ export class BrowserAdapter implements TabsLike {
 
   async setViewport(width: number, height: number): Promise<void> {
     this.viewport = { width, height };
-    await this.page.setViewport({ width, height });
+    await this.page.setViewport({ width, height }).catch(() => {});
   }
 
   async send(method: string, params: Record<string, unknown>): Promise<void> {
-    if (!this.cdp) this.cdp = await this.page.createCDPSession();
-    await this.cdp.send(method as never, params as never).catch(() => {});
+    try {
+      if (!this.cdp) this.cdp = await this.page.createCDPSession();
+      await this.cdp.send(method as never, params as never);
+    } catch {
+      // セッション切断中は無視
+    }
   }
 
   async startScreencast(onFrame: (png: Buffer) => void): Promise<void> {
     this.frameCb = onFrame;
-    await this.attachScreencast();
+    await this.attachScreencast().catch(() => {});
   }
 
   onStateChange(cb: (url: string, loading: boolean) => void): void {
@@ -251,8 +259,8 @@ export class BrowserAdapter implements TabsLike {
       this.cdp = null;
     }
     await this.page.bringToFront().catch(() => {});
-    if (this.frameCb) await this.attachScreencast();
-    await this.notifyTabs();
+    if (this.frameCb) await this.attachScreencast().catch(() => {});
+    await this.notifyTabs().catch(() => {});
     this.stateCb?.(this.page.url(), false);
   }
 

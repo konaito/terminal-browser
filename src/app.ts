@@ -63,6 +63,15 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
   const parser = new AnsiParser();
   term.enter();
 
+  // 想定外のエラーでも端末をraw/alt-screenのまま放置せず、復元してから落ちる
+  const emergencyRestore = (err: unknown) => {
+    term.restore();
+    console.error(err instanceof Error ? err.stack ?? err.message : err);
+    process.exit(1);
+  };
+  process.on("uncaughtException", emergencyRestore);
+  process.on("unhandledRejection", emergencyRestore);
+
   const px = await waitPixelSize(parser, term, io.input);
   const { cols, rows } = term.cells();
   const size: TermSize = { cols, rows, pxWidth: px.width, pxHeight: px.height };
@@ -71,8 +80,15 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
   const session = new Session({ size });
   const content = session.contentSize();
   const chrome = session.chromeSize();
-  const browser = await BrowserAdapter.launch(content.width, content.height);
-  const server = await serveActions(browser);
+  let browser: BrowserAdapter;
+  let server: ServerHandle;
+  try {
+    browser = await BrowserAdapter.launch(content.width, content.height);
+    server = await serveActions(browser);
+  } catch (err) {
+    term.restore(); // 起動失敗時はrawモードを解いてからエラーを見せる
+    throw err;
+  }
 
   let resolveDone!: () => void;
   const done = new Promise<void>((r) => (resolveDone = r));
