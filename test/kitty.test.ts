@@ -53,6 +53,11 @@ describe("encodePngFrame", () => {
     const seq = encodePngFrame(Buffer.from("x"), { imageId: 1 });
     expect(parseChunks(seq)[0].keys).toContain("q=2");
   });
+
+  test("cursor is told to stay put so bottom-row frames never scroll", () => {
+    const seq = encodePngFrame(Buffer.from("x"), { imageId: 1 });
+    expect(parseChunks(seq)[0].keys).toContain("C=1");
+  });
 });
 
 describe("deleteImage", () => {

@@ -7,7 +7,9 @@ export interface FrameOptions {
 
 /**
  * PNGバッファをkitty graphics protocolの転送+表示シーケンスに変換する。
- * f=100 (PNG), a=T (transmit+display), q=2 (端末からの応答抑止)。
+ * f=100 (PNG), a=T (transmit+display), q=2 (応答抑止), C=1 (カーソル非移動)。
+ * C=1がないと最下行に届くフレームでカーソルが画面外へ押し出され、alt-screenが
+ * スクロールして上部のchromeとページ先頭がずれる。
  * base64ペイロードは4096文字ごとに分割し、継続チャンクはm=キーのみ持つ。
  */
 export function encodePngFrame(png: Buffer, opts: FrameOptions): string {
@@ -18,7 +20,7 @@ export function encodePngFrame(png: Buffer, opts: FrameOptions): string {
     const last = i + CHUNK >= b64.length;
     const keys =
       i === 0
-        ? `a=T,f=100,i=${opts.imageId},q=2,m=${last ? 0 : 1}`
+        ? `a=T,f=100,i=${opts.imageId},q=2,C=1,m=${last ? 0 : 1}`
         : `m=${last ? 0 : 1}`;
     parts.push(`${ESC}_G${keys};${payload}${ESC}\\`);
   }
