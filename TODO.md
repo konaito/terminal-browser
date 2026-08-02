@@ -30,7 +30,7 @@
 - [x] `src/keys.ts` — キーイベント → CDP `Input.dispatchKeyEvent` パラメータ
   - 文字キー → keyDown+text / keyUp
   - 特殊キー → windowsVirtualKeyCode付きrawKeyDown/keyUp
-- [x] `src/statusbar.ts` — ステータスバー描画文字列
+- [x] ~~`src/statusbar.ts`~~ → `src/chromeui.ts` に置換（chrome UIはChromiumでピクセル描画）
   - URL表示 + キーヒント、幅に収まる切り詰め、反転表示
   - URL入力モードのカーソル表示
 

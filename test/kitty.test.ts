@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deleteAllImages, deleteImage, encodePngFrame } from "../src/kitty.ts";
+import { deleteImage, encodePngFrame } from "../src/kitty.ts";
 
 const ESC = "\x1b";
 
@@ -52,12 +52,6 @@ describe("encodePngFrame", () => {
   test("quiet mode is requested to suppress terminal replies", () => {
     const seq = encodePngFrame(Buffer.from("x"), { imageId: 1 });
     expect(parseChunks(seq)[0].keys).toContain("q=2");
-  });
-});
-
-describe("deleteAllImages", () => {
-  test("emits a delete-all graphics command", () => {
-    expect(deleteAllImages()).toBe(`${ESC}_Ga=d,d=A,q=2${ESC}\\`);
   });
 });
 

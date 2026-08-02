@@ -7,7 +7,7 @@ export interface TermSize {
 
 const CHROME_ROWS = 2; // タブバー + URLバー
 
-/** 端末セル座標とコンテンツ領域（ステータスバー下）のピクセル座標の相互変換。 */
+/** 端末セル座標と、chrome領域（上2行）・コンテンツ領域それぞれのピクセル座標の相互変換。 */
 export class Geometry {
   readonly cellWidth: number;
   readonly cellHeight: number;
@@ -46,7 +46,7 @@ export class Geometry {
     if (row <= CHROME_ROWS) return null;
     const contentRow = row - CHROME_ROWS - 1;
     return {
-      x: Math.floor((col - 1 + 0.5) * this.cellWidth),
+      x: Math.floor((col - 0.5) * this.cellWidth),
       y: Math.floor((contentRow + 0.5) * this.cellHeight),
     };
   }
