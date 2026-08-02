@@ -2,13 +2,16 @@
 
 A real browser that lives inside your terminal. Pure TypeScript.
 
+[![npm](https://img.shields.io/npm/v/%40konaito%2Fterminal-browser)](https://www.npmjs.com/package/@konaito/terminal-browser)
+[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
 **[Landing page](https://konaito.github.io/terminal-browser/)** · [日本語](README.ja.md)
 
 A clean-room reimplementation inspired by
 [zenbu-labs/terminal-browser](https://github.com/zenbu-labs/terminal-browser) (MIT).
 Where the original ships Electron + a rust engine + a swift helper app as a 129MB
 macOS-only binary, this rebuilds the same idea with nothing but TypeScript, headless
-Chromium and terminal escape sequences — ~26KB on npm.
+Chromium and terminal escape sequences — ~21KB on npm.
 
 ```
 npx @konaito/terminal-browser open example.com
@@ -79,7 +82,7 @@ rounded tabs, hover states and the focus ring look and behave like a real browse
 | Tabs | yes | yes (Ctrl+T / Ctrl+N, `action tab`) |
 | Split panes | built-in | delegated to tmux (`--split right`) |
 | Agent control | `action` CLI | `action` CLI (snapshot/click/fill/eval/read/tab) |
-| Distribution | 129MB curl installer | npm (~26KB of code, Chromium on first run) |
+| Distribution | 129MB curl installer | npm (~21KB of code, Chromium on first run) |
 
 ## Development
 
