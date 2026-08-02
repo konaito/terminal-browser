@@ -106,6 +106,13 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
 
   const openNewTab = () => browser.newTab("about:blank").then(() => browser.focusUrl());
 
+  /** タブを閉じる。最後の1枚ならブラウザごと終了する。 */
+  const closeTabOrQuit = async (n?: number) => {
+    const tabs = await browser.list().catch(() => []);
+    if (tabs.length <= 1) return quit();
+    await browser.close(n).catch(() => {});
+  };
+
   const run = (cmds: Command[]) => {
     for (const cmd of cmds) {
       switch (cmd.type) {
@@ -126,6 +133,9 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
           break;
         case "tabNext":
           void browser.nextTab();
+          break;
+        case "tabCloseActive":
+          void closeTabOrQuit();
           break;
         case "chromeMouse":
           void browser.chromeMouse(cmd.event, cmd.x, cmd.y);
@@ -163,7 +173,7 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
         void browser.select(a.n);
         break;
       case "close":
-        void browser.close(a.n).catch(() => {}); // 最後のタブは閉じない
+        void closeTabOrQuit(a.n);
         break;
       case "new":
         void openNewTab();
