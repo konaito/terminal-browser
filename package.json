@@ -1,0 +1,35 @@
+{
+  "name": "@konaito/terminal-browser",
+  "version": "0.1.0",
+  "description": "A real browser inside your terminal — TypeScript reimplementation using kitty graphics protocol + CDP",
+  "license": "MIT",
+  "author": "konaito",
+  "type": "module",
+  "bin": {
+    "terminal-browser": "dist/main.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "puppeteer": "^24.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "bun-types": "^1.1.0",
+    "typescript": "^5.5.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

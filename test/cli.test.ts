@@ -1,0 +1,61 @@
+import { describe, expect, test } from "bun:test";
+import { parseArgs } from "../src/cli.ts";
+
+describe("parseArgs", () => {
+  test("open with url", () => {
+    expect(parseArgs(["open", "example.com"])).toEqual({
+      cmd: "open",
+      url: "example.com",
+    });
+  });
+
+  test("bare url implies open", () => {
+    expect(parseArgs(["example.com"])).toEqual({ cmd: "open", url: "example.com" });
+  });
+
+  test("no args shows help", () => {
+    expect(parseArgs([])).toEqual({ cmd: "help" });
+  });
+
+  test("--help shows help", () => {
+    expect(parseArgs(["--help"])).toEqual({ cmd: "help" });
+  });
+
+  test("--version shows version", () => {
+    expect(parseArgs(["--version"])).toEqual({ cmd: "version" });
+  });
+
+  test("ls lists running instances", () => {
+    expect(parseArgs(["ls"])).toEqual({ cmd: "ls" });
+  });
+
+  test("action forwards everything after the double dash", () => {
+    expect(parseArgs(["action", "--", "click", "@e2"])).toEqual({
+      cmd: "action",
+      args: ["click", "@e2"],
+    });
+  });
+
+  test("action without double dash still forwards args", () => {
+    expect(parseArgs(["action", "snapshot"])).toEqual({
+      cmd: "action",
+      args: ["snapshot"],
+    });
+  });
+
+  test("headless serve mode", () => {
+    expect(parseArgs(["open", "example.com", "--headless"])).toEqual({
+      cmd: "open",
+      url: "example.com",
+      headless: true,
+    });
+  });
+
+  test("dump-frame mode for headless smoke testing", () => {
+    expect(parseArgs(["--dump-frame", "/tmp/out.png", "example.com"])).toEqual({
+      cmd: "dump-frame",
+      out: "/tmp/out.png",
+      url: "example.com",
+    });
+  });
+});
