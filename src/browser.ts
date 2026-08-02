@@ -1,5 +1,6 @@
 import puppeteer, { type Browser, type CDPSession, type Page } from "puppeteer";
 import type { PageLike, TabInfo, TabsLike } from "./actions.js";
+import type { PxSize } from "./coords.js";
 import { CHROME_HTML } from "./chromeui.js";
 
 export type ChromeUiAction =
@@ -31,12 +32,12 @@ export class BrowserAdapter implements TabsLike {
   private chromeCdp: CDPSession | null = null;
   private chromeFrameCb: ((png: Buffer) => void) | null = null;
   private chromeShotQueued = false;
-  private viewport: { width: number; height: number };
+  private viewport: PxSize;
 
   private constructor(
     private browser: Browser,
     firstPage: Page,
-    viewport: { width: number; height: number },
+    viewport: PxSize,
   ) {
     this.pages = [firstPage];
     this.viewport = viewport;
@@ -44,8 +45,11 @@ export class BrowserAdapter implements TabsLike {
   }
 
   static async launch(width: number, height: number): Promise<BrowserAdapter> {
+    // chrome-headless-shell（旧headless）を使う。新headlessはmacOSのディスプレイ
+    // スリープ中にコンポジタが止まり、screencast/screenshotが完全に停止するため。
+    // shellはWindowServer非依存で、バックグラウンドページも常に描画される。
     const browser = await puppeteer.launch({
-      headless: true,
+      headless: "shell",
       defaultViewport: { width, height },
       args: ["--no-first-run", "--mute-audio", `--window-size=${width},${height}`],
     });
