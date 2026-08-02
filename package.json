@@ -31,5 +31,27 @@
   },
   "publishConfig": {
     "access": "public"
-  }
+  },
+  "homepage": "https://konaito.github.io/terminal-browser/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/konaito/terminal-browser.git"
+  },
+  "bugs": {
+    "url": "https://github.com/konaito/terminal-browser/issues"
+  },
+  "keywords": [
+    "terminal",
+    "browser",
+    "kitty-graphics",
+    "cli",
+    "tui",
+    "chromium",
+    "puppeteer",
+    "ghostty",
+    "kitty",
+    "wezterm",
+    "ai-agent",
+    "agent-browser"
+  ]
 }
