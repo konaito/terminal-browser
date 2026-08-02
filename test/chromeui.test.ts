@@ -7,7 +7,7 @@ let page: Page;
 let actions: unknown[];
 
 beforeAll(async () => {
-  browser = await puppeteer.launch({ headless: true });
+  browser = await puppeteer.launch({ headless: "shell" }); // 新headlessはディスプレイスリープ中に入力処理が止まる
   page = await browser.newPage();
   await page.setViewport({ width: 1200, height: 88 });
   actions = [];

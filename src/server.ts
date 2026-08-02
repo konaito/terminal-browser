@@ -10,7 +10,7 @@ export interface ServerHandle {
   close(): Promise<void>;
 }
 
-interface Request {
+interface IpcRequest {
   id: number;
   args: string[];
 }
@@ -27,7 +27,7 @@ export async function startServer(
     const decoder = new LineDecoder();
     conn.on("data", (chunk) => {
       for (const msg of decoder.feed(chunk)) {
-        const req = msg as Partial<Request>;
+        const req = msg as Partial<IpcRequest>;
         if (typeof req.id !== "number" || !Array.isArray(req.args)) continue;
         void handler(req.args).then((result) => {
           conn.write(encodeMessage({ id: req.id, ...result }));

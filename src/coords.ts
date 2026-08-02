@@ -1,3 +1,8 @@
+export interface PxSize {
+  width: number;
+  height: number;
+}
+
 export interface TermSize {
   cols: number;
   rows: number;
@@ -17,7 +22,7 @@ export class Geometry {
     this.cellHeight = size.pxHeight / size.rows;
   }
 
-  contentSize(): { width: number; height: number } {
+  contentSize(): PxSize {
     return {
       width: this.size.pxWidth,
       height: this.size.pxHeight - Math.ceil(this.cellHeight) * CHROME_ROWS,
@@ -25,7 +30,7 @@ export class Geometry {
   }
 
   /** chrome領域（上2行）のピクセルサイズ。 */
-  chromeSize(): { width: number; height: number } {
+  chromeSize(): PxSize {
     return {
       width: this.size.pxWidth,
       height: Math.ceil(this.cellHeight) * CHROME_ROWS,
