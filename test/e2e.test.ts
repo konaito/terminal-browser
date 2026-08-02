@@ -25,13 +25,13 @@ beforeAll(async () => {
   fs.writeFileSync(fixturePath, FIXTURE);
   sock = path.join(dir, "e2e.sock");
   browser = await BrowserAdapter.launch(800, 600);
-  const runner = new ActionRunner(browser.page);
+  const runner = new ActionRunner(browser);
   server = await startServer(sock, (args) => runner.run(args));
 }, 60000);
 
 afterAll(async () => {
   await server?.close();
-  await browser?.close();
+  await browser?.closeAll();
 });
 
 describe("end to end over the socket", () => {
@@ -70,5 +70,32 @@ describe("end to end over the socket", () => {
     const res = await request(sock, ["info"]);
     expect(res.ok).toBe(true);
     expect(res.data).toContain("page.html");
+  }, 30000);
+});
+
+describe("tabs end to end", () => {
+  test("tab new / list / select / close", async () => {
+    const res = await request(sock, ["tab", "new", fixturePath]);
+    expect(res.ok).toBe(true);
+
+    let list = await request(sock, ["tab", "list"]);
+    expect(list.data).toContain("* 2");
+    expect(list.data!.split("\n").length).toBe(2);
+
+    const sel = await request(sock, ["tab", "1"]);
+    expect(sel.ok).toBe(true);
+    list = await request(sock, ["tab", "list"]);
+    expect(list.data).toContain("* 1");
+
+    const closed = await request(sock, ["tab", "close", "2"]);
+    expect(closed.ok).toBe(true);
+    list = await request(sock, ["tab", "list"]);
+    expect(list.data!.split("\n").length).toBe(1);
+  }, 30000);
+
+  test("closing the last tab is refused", async () => {
+    const res = await request(sock, ["tab", "close"]);
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("last tab");
   }, 30000);
 });

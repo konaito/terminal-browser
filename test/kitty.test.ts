@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { deleteAllImages, encodePngFrame } from "../src/kitty.ts";
+import { deleteAllImages, deleteImage, encodePngFrame } from "../src/kitty.ts";
 
 const ESC = "\x1b";
 
@@ -58,5 +58,11 @@ describe("encodePngFrame", () => {
 describe("deleteAllImages", () => {
   test("emits a delete-all graphics command", () => {
     expect(deleteAllImages()).toBe(`${ESC}_Ga=d,d=A,q=2${ESC}\\`);
+  });
+});
+
+describe("deleteImage", () => {
+  test("deletes one image id including its data", () => {
+    expect(deleteImage(3)).toBe(`${ESC}_Ga=d,d=I,i=3,q=2${ESC}\\`);
   });
 });

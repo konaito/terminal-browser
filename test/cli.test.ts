@@ -59,3 +59,21 @@ describe("parseArgs", () => {
     });
   });
 });
+
+describe("parseArgs split", () => {
+  test("--split right is captured", () => {
+    expect(parseArgs(["open", "example.com", "--split", "right"])).toEqual({
+      cmd: "open",
+      url: "example.com",
+      split: "right",
+    });
+  });
+
+  test("--split with invalid direction falls back to right", () => {
+    expect(parseArgs(["example.com", "--split", "diagonal"])).toEqual({
+      cmd: "open",
+      url: "example.com",
+      split: "right",
+    });
+  });
+});

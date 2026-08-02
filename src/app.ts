@@ -1,0 +1,147 @@
+import { ActionRunner } from "./actions.js";
+import { AnsiParser } from "./ansi.js";
+import { BrowserAdapter } from "./browser.js";
+import type { TermSize } from "./coords.js";
+import { instancesDir, socketPath } from "./registry.js";
+import { startServer, type ServerHandle } from "./server.js";
+import { Session, type Command } from "./session.js";
+import { Term, type TermInput, type TermOutput } from "./term.js";
+import { normalizeUrl } from "./url.js";
+
+export interface AppIO {
+  input: TermInput;
+  output: TermOutput;
+  exit: () => void;
+}
+
+export function processIO(): AppIO {
+  return {
+    input: process.stdin,
+    output: process.stdout,
+    exit: () => process.exit(0),
+  };
+}
+
+export async function serveActions(browser: BrowserAdapter): Promise<ServerHandle> {
+  const runner = new ActionRunner(browser);
+  const sock = socketPath(instancesDir(process.env), process.pid);
+  return startServer(sock, (args) => runner.run(args));
+}
+
+function waitPixelSize(
+  parser: AnsiParser,
+  term: Term,
+  input: TermInput,
+): Promise<{ width: number; height: number }> {
+  term.queryPixelSize();
+  return new Promise((resolve) => {
+    const fallback = setTimeout(() => {
+      input.off("data", onData);
+      const { cols, rows } = term.cells();
+      resolve({ width: cols * 10, height: rows * 20 });
+    }, 500);
+    const onData = (chunk: Buffer) => {
+      for (const ev of parser.feed(chunk)) {
+        if (ev.type === "pixelSize") {
+          clearTimeout(fallback);
+          input.off("data", onData);
+          resolve({ width: ev.width, height: ev.height });
+          return;
+        }
+      }
+    };
+    input.on("data", onData);
+  });
+}
+
+/** TUIブラウザ本体。quitで解決するPromiseを返す。 */
+export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<void> {
+  if (!io.output.isTTY) {
+    throw new Error("terminal-browser needs a TTY (try --dump-frame for headless use)");
+  }
+  const term = new Term(io.input, io.output);
+  const parser = new AnsiParser();
+  term.enter();
+
+  const px = await waitPixelSize(parser, term, io.input);
+  const { cols, rows } = term.cells();
+  const size: TermSize = { cols, rows, pxWidth: px.width, pxHeight: px.height };
+
+  const url = normalizeUrl(rawUrl);
+  const session = new Session({ url, size });
+  const content = session.contentSize();
+  const browser = await BrowserAdapter.launch(content.width, content.height);
+  const server = await serveActions(browser);
+
+  let resolveDone!: () => void;
+  const done = new Promise<void>((r) => (resolveDone = r));
+
+  let quitting = false;
+  const quit = async () => {
+    if (quitting) return;
+    quitting = true;
+    term.restore();
+    await server.close();
+    await browser.closeAll();
+    io.exit();
+    resolveDone();
+  };
+
+  const run = (cmds: Command[]) => {
+    for (const cmd of cmds) {
+      switch (cmd.type) {
+        case "write":
+          term.write(cmd.data);
+          break;
+        case "cdp":
+          void browser.send(cmd.method, cmd.params);
+          break;
+        case "navigate":
+          void browser.navigate(cmd.url);
+          break;
+        case "reload":
+          void browser.reload();
+          break;
+        case "setViewport":
+          void browser.setViewport(cmd.width, cmd.height);
+          break;
+        case "tabNew":
+          void browser
+            .newTab("about:blank")
+            .then(() => run(session.handleTerm({ type: "key", key: "l", ctrl: true })));
+          break;
+        case "tabNext":
+          void browser.nextTab();
+          break;
+        case "quit":
+          void quit();
+          break;
+      }
+    }
+  };
+
+  io.input.on("data", (chunk: Buffer) => {
+    for (const ev of parser.feed(chunk)) run(session.handleTerm(ev));
+  });
+
+  io.output.on("resize", () => {
+    const { cols, rows } = term.cells();
+    // pixelSizeの再問い合わせは応答経路が競合するため、セル比で近似更新する
+    run(
+      session.handleResize({
+        cols,
+        rows,
+        pxWidth: (px.width / size.cols) * cols,
+        pxHeight: (px.height / size.rows) * rows,
+      }),
+    );
+  });
+
+  browser.onStateChange((u, loading) => run(session.handleUrlChange(u, loading)));
+  browser.onTabsChange((index, count) => run(session.handleTabsChange(index, count)));
+  run(session.handleUrlChange(url, true));
+  await browser.startScreencast((png) => run(session.handleFrame(png)));
+  await browser.navigate(url);
+  run(session.handleUrlChange(browser.page.url(), false));
+  return done;
+}

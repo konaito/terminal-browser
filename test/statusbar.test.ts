@@ -41,3 +41,25 @@ describe("renderStatusBar", () => {
     expect(visible(bar)).toContain("…loading");
   });
 });
+
+describe("renderStatusBar tabs", () => {
+  test("multi-tab shows the indicator", () => {
+    const bar = renderStatusBar({
+      mode: "browse",
+      url: "https://a.com/",
+      cols: 60,
+      tab: { index: 2, count: 3 },
+    });
+    expect(visible(bar)).toContain("[2/3]");
+  });
+
+  test("single tab shows no indicator", () => {
+    const bar = renderStatusBar({
+      mode: "browse",
+      url: "https://a.com/",
+      cols: 60,
+      tab: { index: 1, count: 1 },
+    });
+    expect(visible(bar)).not.toContain("[1/1]");
+  });
+});

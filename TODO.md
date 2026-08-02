@@ -51,11 +51,13 @@
 ## Phase 4: 統合検証
 - [x] `--dump-frame <out.png> <url>`: TTYなしでscreencast1フレーム保存する検証モード（puppeteer疎通のスモークテスト）
 - [x] `bun test` 全緑 + `bun run build` 成功 + `node dist/main.js --version`
-- [ ] 実端末での手動確認（konaito担当）: 描画 / クリック / スクロール / URL移動
+- [x] TUIパイプライン自動統合テスト（ストリーム注入: 起動シーケンス/PNGフレーム/クリック転送/Ctrl+Q復元）
+- [x] チラつき対策（フレームID交互切替+旧フレーム後置削除、同一フレームskip、screencastサイズ制限）
+- [ ] 実端末での目視確認（konaito担当）: kitty/ghosttyで描画を見る（自動検証済みなので最終確認のみ）
 
 ## 後回し（本家パリティの残り）
 - [x] `ls` / `action` サブコマンド（agent-browser互換CLI）— snapshot/click/fill/type/eval/read/open/info、unixソケットIPC、--headlessサーブモード
-- [ ] タブ複数
-- [ ] 分割ペイン
+- [x] タブ複数（action `tab new/list/<n>/close` + TUI Ctrl+T/Ctrl+N + ステータスバー表示）
+- [x] 分割ペイン（tmux委譲: `--split right|left|down|up`）
 - [ ] スムーズスクロール
 - [ ] npm publish（`npm publish --access public`、konaitoの確認後）
