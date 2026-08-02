@@ -1,5 +1,7 @@
+export type SplitDir = "right" | "left" | "down" | "up";
+
 export type CliCommand =
-  | { cmd: "open"; url: string; headless?: boolean }
+  | { cmd: "open"; url: string; headless?: boolean; split?: SplitDir }
   | { cmd: "help" }
   | { cmd: "version" }
   | { cmd: "ls" }
@@ -23,10 +25,23 @@ export function parseArgs(argv: string[]): CliCommand {
   if (argv[0] === "--dump-frame") {
     return { cmd: "dump-frame", out: argv[1], url: argv[2] };
   }
-  const positional = argv.filter((a) => a !== "--headless");
+  const DIRS: SplitDir[] = ["right", "left", "down", "up"];
+  let split: SplitDir | undefined;
+  const positional: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--headless") continue;
+    if (argv[i] === "--split") {
+      const dir = argv[i + 1] as SplitDir;
+      split = DIRS.includes(dir) ? dir : "right";
+      i += 1;
+      continue;
+    }
+    positional.push(argv[i]);
+  }
   const headless = argv.includes("--headless");
   const url = positional[0] === "open" ? positional[1] : positional[0];
   const result: CliCommand = { cmd: "open", url };
   if (headless) result.headless = true;
+  if (split) result.split = split;
   return result;
 }

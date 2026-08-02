@@ -4,6 +4,7 @@ export interface StatusBarState {
   input?: string;
   cols: number;
   loading?: boolean;
+  tab?: { index: number; count: number };
 }
 
 const HINTS = " ^L url  ^R reload  ^Q quit";
@@ -11,10 +12,12 @@ const HINTS = " ^L url  ^R reload  ^Q quit";
 /** 1行目に表示するステータスバーのエスケープシーケンス込み文字列を作る。 */
 export function renderStatusBar(state: StatusBarState): string {
   let left: string;
+  const tab =
+    state.tab && state.tab.count > 1 ? `[${state.tab.index}/${state.tab.count}] ` : "";
   if (state.mode === "input") {
-    left = ` open: ${state.input ?? ""}▌`;
+    left = ` ${tab}open: ${state.input ?? ""}▌`;
   } else {
-    left = ` ${state.url}${state.loading ? "  …loading" : ""}`;
+    left = ` ${tab}${state.url}${state.loading ? "  …loading" : ""}`;
   }
   const room = state.cols - HINTS.length;
   if (left.length > room) {

@@ -1,6 +1,6 @@
 import type { TermEvent } from "./ansi.js";
 import { Geometry, type TermSize } from "./coords.js";
-import { deleteAllImages, encodePngFrame } from "./kitty.js";
+import { deleteImage, encodePngFrame } from "./kitty.js";
 import { toCdpKeyEvents } from "./keys.js";
 import { renderStatusBar } from "./statusbar.js";
 import { normalizeUrl } from "./url.js";
@@ -11,10 +11,11 @@ export type Command =
   | { type: "navigate"; url: string }
   | { type: "reload" }
   | { type: "setViewport"; width: number; height: number }
+  | { type: "tabNew" }
+  | { type: "tabNext" }
   | { type: "quit" };
 
 const WHEEL_DELTA = 120;
-const IMAGE_ID = 1;
 
 /**
  * ブラウザセッションの状態機械。端末イベント・ブラウザイベントを受け取り、
@@ -28,6 +29,9 @@ export class Session {
   private mode: "browse" | "input" = "browse";
   private input = "";
   private pressedButtons = 0;
+  private lastFrame: Buffer | null = null;
+  private frameId = 0;
+  private tab = { index: 1, count: 1 };
 
   constructor(opts: { url: string; size: TermSize }) {
     this.url = opts.url;
@@ -39,6 +43,8 @@ export class Session {
     if (ev.type === "key" && ev.ctrl) {
       if (ev.key === "q") return [{ type: "quit" }];
       if (ev.key === "r") return [{ type: "reload" }];
+      if (ev.key === "t") return [{ type: "tabNew" }];
+      if (ev.key === "n") return [{ type: "tabNext" }];
       if (ev.key === "l") {
         this.mode = "input";
         this.input = "";
@@ -64,15 +70,17 @@ export class Session {
   }
 
   handleFrame(png: Buffer): Command[] {
-    return [
-      {
-        type: "write",
-        data:
-          deleteAllImages() +
-          "\x1b[2;1H" +
-          encodePngFrame(png, { imageId: IMAGE_ID }),
-      },
-    ];
+    if (this.lastFrame?.equals(png)) return []; // 変化のないフレームは描かない
+    this.lastFrame = png;
+    const id = this.frameId === 1 ? 2 : 1;
+    const prev = this.frameId;
+    this.frameId = id;
+    // 新フレームを重ねてから旧フレームを消すことでチラつきを防ぐ
+    const data =
+      "\x1b[2;1H" +
+      encodePngFrame(png, { imageId: id }) +
+      (prev === 0 ? "" : deleteImage(prev));
+    return [{ type: "write", data }];
   }
 
   handleResize(size: TermSize): Command[] {
@@ -80,6 +88,13 @@ export class Session {
     this.geo = new Geometry(size);
     const { width, height } = this.geo.contentSize();
     return [{ type: "setViewport", width, height }, this.barWrite()];
+  }
+
+  handleTabsChange(index: number, count: number): Command[] {
+    this.tab = { index, count };
+    this.lastFrame = null; // タブ切替後のフレームは必ず描く
+    if (this.mode === "input") return [];
+    return [this.barWrite()];
   }
 
   handleUrlChange(url: string, loading: boolean): Command[] {
@@ -171,6 +186,7 @@ export class Session {
         input: this.input,
         cols: this.size.cols,
         loading: this.loading,
+        tab: this.tab,
       }),
     };
   }

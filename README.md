@@ -24,9 +24,14 @@ Electronもrustもswiftも使わない。ターミナルが提供する機能だ
 ## 使い方
 
 ```bash
-terminal-browser open <url>     # URLを開く（localhost:3000 やローカルhtmlパスもOK）
-terminal-browser --version
+terminal-browser open <url>            # URLを開く（localhost:3000 やローカルhtmlパスもOK）
+terminal-browser open <url> --split right   # tmux内なら右ペインに分割で開く
+terminal-browser ls                    # 起動中インスタンス一覧
+terminal-browser action -- snapshot    # エージェント操作（click/fill/eval/read/tab...）
+terminal-browser open <url> --headless # TUIなしでaction専用サーブ
 ```
+
+描画はフレーム差し替え方式（新フレームを重ねてから旧フレームを削除）+ 変化のないフレームのskipでチラつきを抑えている。
 
 ### キーバインド
 
@@ -34,6 +39,8 @@ terminal-browser --version
 |---|---|
 | `Ctrl+L` | URLバーにフォーカス（Enterで移動、Escでキャンセル） |
 | `Ctrl+R` | リロード |
+| `Ctrl+T` | 新規タブ（URLバーが開く） |
+| `Ctrl+N` | 次のタブへ |
 | `Ctrl+Q` | 終了 |
 | マウス | クリック・ホイールスクロールをそのままページに転送 |
 | その他のキー | ページに転送（フォーム入力可） |
@@ -45,7 +52,9 @@ terminal-browser --version
 | レンダリング | Electron offscreen + rust engine | puppeteer + CDP screencast |
 | 入力 | 端末 + swiftバックグラウンドアプリ | 端末エスケープシーケンスのみ |
 | スムーズスクロール | あり（トラックパッド直読み） | ホイール単位 |
-| 分割ペイン | あり | なし（tmux等と併用してね） |
+| タブ | あり | あり（Ctrl+T / Ctrl+N、`action tab`） |
+| 分割ペイン | 自前実装 | tmux委譲（`--split right` はtmux内でのみ） |
+| エージェント操作 | `action` CLI | `action` CLI（snapshot/click/fill/eval/read/tab） |
 | 配布 | curlインストーラー（129MB） | npm（コードは数十KB、Chromiumは初回DL） |
 
 ## 開発

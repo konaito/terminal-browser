@@ -28,3 +28,8 @@ export function encodePngFrame(png: Buffer, opts: FrameOptions): string {
 export function deleteAllImages(): string {
   return `${ESC}_Ga=d,d=A,q=2${ESC}\\`;
 }
+
+/** 指定IDの画像をデータごと削除する（d=I）。 */
+export function deleteImage(id: number): string {
+  return `${ESC}_Ga=d,d=I,i=${id},q=2${ESC}\\`;
+}

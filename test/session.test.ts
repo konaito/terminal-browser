@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Session, type Command } from "../src/session.ts";
-import { deleteAllImages, encodePngFrame } from "../src/kitty.ts";
+import { deleteAllImages, deleteImage, encodePngFrame } from "../src/kitty.ts";
 
 const SIZE = { cols: 80, rows: 24, pxWidth: 1848, pxHeight: 1044 };
 
@@ -166,16 +166,37 @@ describe("Session url input mode", () => {
 });
 
 describe("Session frames and lifecycle", () => {
-  test("frame draws below the status bar after clearing old images", () => {
+  test("frame draws below the status bar", () => {
     const png = Buffer.from("png");
     const cmds = makeSession().handleFrame(png);
     const write = cmds.find((c) => c.type === "write")!;
-    expect(write.data).toContain(deleteAllImages());
     expect(write.data).toContain("\x1b[2;1H");
     expect(write.data).toContain(encodePngFrame(png, { imageId: 1 }));
-    const del = write.data.indexOf(deleteAllImages());
-    const img = write.data.indexOf("\x1b_Ga=T");
-    expect(del).toBeLessThan(img);
+  });
+
+  test("frames alternate image ids and delete the previous one after drawing", () => {
+    const s = makeSession();
+    const first = (s.handleFrame(Buffer.from("f1"))[0] as { data: string }).data;
+    const second = (s.handleFrame(Buffer.from("f2"))[0] as { data: string }).data;
+    expect(first).toContain(encodePngFrame(Buffer.from("f1"), { imageId: 1 }));
+    expect(second).toContain(encodePngFrame(Buffer.from("f2"), { imageId: 2 }));
+    // 新フレーム転送のあとに旧IDを削除する（空白期間を作らない）
+    expect(second).toContain(deleteImage(1));
+    expect(second.indexOf("\x1b_Ga=T")).toBeLessThan(second.indexOf(deleteImage(1)));
+    // 全消しはしない
+    expect(second).not.toContain(deleteAllImages());
+    // 3枚目はid=1に戻り、id=2を削除
+    const third = (s.handleFrame(Buffer.from("f3"))[0] as { data: string }).data;
+    expect(third).toContain(encodePngFrame(Buffer.from("f3"), { imageId: 1 }));
+    expect(third).toContain(deleteImage(2));
+  });
+
+  test("identical consecutive frames are skipped", () => {
+    const s = makeSession();
+    const png = Buffer.from("same");
+    expect(s.handleFrame(png).length).toBeGreaterThan(0);
+    expect(s.handleFrame(Buffer.from("same"))).toEqual([]);
+    expect(s.handleFrame(Buffer.from("different")).length).toBeGreaterThan(0);
   });
 
   test("resize emits viewport update sized to the content area", () => {
@@ -188,5 +209,24 @@ describe("Session frames and lifecycle", () => {
     const write = cmds.find((c) => c.type === "write")!;
     expect(write.data).toContain("https://github.com/");
     expect(write.data).toContain("…loading");
+  });
+});
+
+describe("Session tabs", () => {
+  test("ctrl+t opens a new tab", () => {
+    const cmds = makeSession().handleTerm({ type: "key", key: "t", ctrl: true });
+    expect(cmds).toContainEqual({ type: "tabNew" });
+  });
+
+  test("ctrl+n cycles to the next tab", () => {
+    const cmds = makeSession().handleTerm({ type: "key", key: "n", ctrl: true });
+    expect(cmds).toContainEqual({ type: "tabNext" });
+  });
+
+  test("tab info update redraws the bar with the indicator", () => {
+    const s = makeSession();
+    const cmds = s.handleTabsChange(2, 3);
+    const write = cmds.find((c) => c.type === "write")!;
+    expect(write.data).toContain("[2/3]");
   });
 });

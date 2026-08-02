@@ -10,6 +10,20 @@ export interface PageLike {
   title(): Promise<string>;
 }
 
+export interface TabInfo {
+  url: string;
+  title: string;
+  active: boolean;
+}
+
+export interface TabsLike {
+  active(): PageLike;
+  newTab(url: string): Promise<void>;
+  list(): Promise<TabInfo[]>;
+  select(n: number): Promise<void>;
+  close(n?: number): Promise<void>;
+}
+
 export interface ActionResult {
   ok: boolean;
   data?: string;
@@ -73,12 +87,18 @@ function collectNodes(): PageNode[] {
 export class ActionRunner {
   private refs: Record<string, string> = {};
 
-  constructor(private page: PageLike) {}
+  constructor(private tabs: TabsLike) {}
+
+  private get page(): PageLike {
+    return this.tabs.active();
+  }
 
   async run(args: string[]): Promise<ActionResult> {
     const [cmd, ...rest] = args;
     try {
       switch (cmd) {
+        case "tab":
+          return await this.tab(rest);
         case "snapshot": {
           const nodes = (await this.page.evaluate(collectNodes)) as PageNode[];
           const { text, refs } = formatSnapshot(nodes);
@@ -129,6 +149,31 @@ export class ActionRunner {
     } catch (err) {
       return { ok: false, error: String(err) };
     }
+  }
+
+  private async tab(rest: string[]): Promise<ActionResult> {
+    const sub = rest[0] ?? "list";
+    if (sub === "new") {
+      await this.tabs.newTab(normalizeUrl(rest[1] ?? "about:blank"));
+      return { ok: true, data: "opened" };
+    }
+    if (sub === "list") {
+      const tabs = await this.tabs.list();
+      const lines = tabs.map(
+        (t, i) => `${t.active ? "*" : " "} ${i + 1}  ${t.title}  ${t.url}`,
+      );
+      return { ok: true, data: lines.join("\n") };
+    }
+    if (sub === "close") {
+      await this.tabs.close(rest[1] ? Number(rest[1]) : undefined);
+      return { ok: true, data: "closed" };
+    }
+    const n = Number(sub);
+    if (Number.isInteger(n) && n >= 1) {
+      await this.tabs.select(n);
+      return { ok: true, data: `switched to tab ${n}` };
+    }
+    return { ok: false, error: `unknown tab command: ${sub}` };
   }
 
   private resolve(sel: string): string {
