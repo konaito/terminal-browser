@@ -77,9 +77,12 @@ async function serveHeadless(rawUrl: string): Promise<void> {
 
 async function dumpFrame(out: string, url: string): Promise<void> {
   const browser = await BrowserAdapter.launch(1280, 800);
-  await browser.navigate(normalizeUrl(url));
+  // ナビゲート前にscreencastを繋ぐ。後から繋ぐと、描画済みの静的ページでは
+  // 再描画が起きずフレームが永遠に届かない
   const png = await new Promise<Buffer>((resolve) => {
-    void browser.startScreencast((frame) => resolve(frame));
+    void browser
+      .startScreencast((frame) => resolve(frame))
+      .then(() => browser.navigate(normalizeUrl(url)));
   });
   fs.writeFileSync(out, png);
   await browser.closeAll();
