@@ -1,80 +1,93 @@
 # @konaito/terminal-browser
 
-ターミナルの中で動く本物のブラウザ。TypeScript製。
+A real browser that lives inside your terminal. Pure TypeScript.
 
-[zenbu-labs/terminal-browser](https://github.com/zenbu-labs/terminal-browser)（MIT）にインスパイアされたクリーンルーム再実装。rust engine + swift app + Electron の構成を、TypeScript + ヘッドレスChromium + 端末エスケープシーケンスだけで書き直したもの。
+**[Landing page](https://konaito.github.io/terminal-browser/)** · [日本語](README.ja.md)
+
+A clean-room reimplementation inspired by
+[zenbu-labs/terminal-browser](https://github.com/zenbu-labs/terminal-browser) (MIT).
+Where the original ships Electron + a rust engine + a swift helper app as a 129MB
+macOS-only binary, this rebuilds the same idea with nothing but TypeScript, headless
+Chromium and terminal escape sequences — ~26KB on npm.
 
 ```
 npx @konaito/terminal-browser open example.com
 ```
 
-## 仕組み
+## How it works
 
-1. **描画**: ヘッドレスChromiumをCDP `Page.startScreencast` でPNGフレームとして受け取り、[kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) でターミナルに直接ピクセル描画する
-2. **マウス**: SGRマウスレポート（`CSI ?1003h` + `?1006h`）でクリック・移動・ホイールを受け取り、セル座標→ピクセル座標に変換して CDP `Input.dispatchMouseEvent` に転送する
-3. **キーボード**: raw modeのstdinをパースして CDP `Input.dispatchKeyEvent` / `insertText` に転送する
+1. **Rendering** — headless Chromium streams PNG frames over CDP
+   `Page.startScreencast`, and each frame is drawn straight into the terminal with
+   the [kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/).
+   Frames are double-buffered over alternating image ids (draw new, then delete old)
+   and unchanged frames are skipped, so the screen never flickers.
+2. **Mouse** — SGR mouse reporting (`CSI ?1003h` + `?1006h`) delivers clicks, motion
+   and wheel events; cell coordinates are converted to pixels and forwarded as CDP
+   `Input.dispatchMouseEvent`.
+3. **Keyboard** — raw-mode stdin is parsed incrementally and forwarded as CDP
+   `Input.dispatchKeyEvent`.
 
-Electronもrustもswiftも使わない。ターミナルが提供する機能だけで完結する。
+No Electron, no rust, no swift. Everything the terminal already provides.
 
-## 動作要件
+## Requirements
 
-- kitty graphics protocol対応ターミナル（kitty / ghostty / WezTerm / VS Code 1.80+ など）
-- Node.js 18+（Chromiumはpuppeteerが自動ダウンロード）
+- A kitty-graphics-capable terminal (ghostty / kitty / WezTerm / VS Code 1.80+ …)
+- Node.js 18+ (Chromium is downloaded automatically by puppeteer)
 
-## 使い方
+## Usage
 
 ```bash
-terminal-browser open <url>            # URLを開く（localhost:3000 やローカルhtmlパスもOK）
-terminal-browser open <url> --split right   # tmux内なら右ペインに分割で開く
-terminal-browser ls                    # 起動中インスタンス一覧
-terminal-browser action -- snapshot    # エージェント操作（click/fill/eval/read/tab...）
-terminal-browser open <url> --headless # TUIなしでaction専用サーブ
+terminal-browser open <url>                 # open a url (localhost:3000 and local html paths work too)
+terminal-browser open <url> --split right   # open in a split pane (inside tmux)
+terminal-browser ls                         # list running instances
+terminal-browser action -- snapshot         # drive it from an agent (click/fill/eval/read/tab...)
+terminal-browser open <url> --headless      # serve the action API without a TUI
 ```
 
-描画はフレーム差し替え方式（新フレームを重ねてから旧フレームを削除）+ 変化のないフレームのskipでチラつきを抑えている。
+### Screen layout
 
-### 画面構成
+The top two rows are **pixel-rendered browser chrome**. The chrome itself is an
+HTML/CSS page rendered by the same Chromium and displayed via kitty graphics, so
+rounded tabs, hover states and the focus ring look and behave like a real browser.
 
-上部2行が**ピクセル描画のブラウザchrome**。chrome UI自体もHTML/CSSで作られていて、
-ページ本体と同じくChromiumがレンダリングしたものをkitty graphicsで表示している。
-だから角丸タブ・ホバー・フォーカスリングまで本物のブラウザの見た目で動く。
+- Tab strip: click to switch, × to close (closing the last tab quits), ＋ for a new tab
+- Nav bar: ◀ ▶ ⟳ buttons; click the URL field and edit it like any input
+  (Enter navigates, Esc blurs)
+- Click hit-testing happens inside the chrome page's own JS — there is no
+  coordinate logic for it on the TypeScript side
 
-- タブバー: クリックで切替、×で閉じる（最後の1枚を閉じると終了）、＋で新規タブ
-- ナビバー: ◀ ▶ ⟳ ボタン、URL欄はクリックして普通に文字編集できる（Enterで移動、Escで解除）
-- クリックのヒットテストはchromeページ内のJSが処理するため、TS側に座標ロジックがない
+### Key bindings
 
-### キーバインド
-
-| キー | 動作 |
+| Key | Action |
 |---|---|
-| `Ctrl+L` | URLバーにフォーカス（Enterで移動、Escでキャンセル） |
-| `Ctrl+R` | リロード |
-| `Ctrl+T` | 新規タブ（URLバーが開く） |
-| `Ctrl+N` | 次のタブへ |
-| `Ctrl+W` | タブを閉じる（最後の1枚なら終了） |
-| `Ctrl+C` / `Ctrl+Q` | 終了 |
-| マウス | ページ内はクリック・ホイール転送、chrome行はUI操作（ホバーも効く） |
-| その他のキー | ページに転送（フォーム入力可） |
+| `Ctrl+L` | Focus the URL bar (Enter navigates, Esc cancels) |
+| `Ctrl+R` | Reload |
+| `Ctrl+T` | New tab (opens the URL bar) |
+| `Ctrl+N` | Next tab |
+| `Ctrl+W` | Close tab (quits on the last one) |
+| `Ctrl+C` / `Ctrl+Q` | Quit |
+| Mouse | Forwarded to the page; on the chrome rows it operates the UI (hover works) |
+| Everything else | Forwarded to the page — form input just works |
 
-## 本家との違い
+## vs. the original
 
-| | 本家 (zenbu-labs) | これ |
+| | original (zenbu-labs) | this |
 |---|---|---|
-| レンダリング | Electron offscreen + rust engine | puppeteer + CDP screencast |
-| 入力 | 端末 + swiftバックグラウンドアプリ | 端末エスケープシーケンスのみ |
-| スムーズスクロール | あり（トラックパッド直読み） | ホイール単位 |
-| タブ | あり | あり（Ctrl+T / Ctrl+N、`action tab`） |
-| 分割ペイン | 自前実装 | tmux委譲（`--split right` はtmux内でのみ） |
-| エージェント操作 | `action` CLI | `action` CLI（snapshot/click/fill/eval/read/tab） |
-| 配布 | curlインストーラー（129MB） | npm（コードは数十KB、Chromiumは初回DL） |
+| Rendering | Electron offscreen + rust engine | puppeteer + CDP screencast |
+| Input | terminal + swift background app | terminal escape sequences only |
+| Smooth scrolling | yes (raw trackpad events) | wheel-step |
+| Tabs | yes | yes (Ctrl+T / Ctrl+N, `action tab`) |
+| Split panes | built-in | delegated to tmux (`--split right`) |
+| Agent control | `action` CLI | `action` CLI (snapshot/click/fill/eval/read/tab) |
+| Distribution | 129MB curl installer | npm (~26KB of code, Chromium on first run) |
 
-## 開発
+## Development
 
 ```bash
 bun install
-bun test          # ユニットテスト
+bun test          # unit + integration tests (132, written test-first)
 bun run build     # tsc → dist/
-bun src/main.ts open example.com   # 開発実行
+bun src/main.ts open example.com   # run from source
 ```
 
 ## License
