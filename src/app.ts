@@ -1,7 +1,9 @@
 import { ActionRunner } from "./actions.js";
 import { AnsiParser } from "./ansi.js";
 import { BrowserAdapter, type ChromeUiAction } from "./browser.js";
-import type { PxSize, TermSize } from "./coords.js";
+import type { BrowserChoice } from "./chrome.js";
+import type { TermSize } from "./coords.js";
+import { probeTerminal, refusal, scaleFor } from "./probe.js";
 import { instancesDir, socketPath } from "./registry.js";
 import { startServer, type ServerHandle } from "./server.js";
 import { Session, type Command } from "./session.js";
@@ -28,34 +30,12 @@ export async function serveActions(browser: BrowserAdapter): Promise<ServerHandl
   return startServer(sock, (args) => runner.run(args));
 }
 
-function waitPixelSize(
-  parser: AnsiParser,
-  term: Term,
-  input: TermInput,
-): Promise<PxSize> {
-  term.queryPixelSize();
-  return new Promise((resolve) => {
-    const fallback = setTimeout(() => {
-      input.off("data", onData);
-      const { cols, rows } = term.cells();
-      resolve({ width: cols * 10, height: rows * 20 });
-    }, 500);
-    const onData = (chunk: Buffer) => {
-      for (const ev of parser.feed(chunk)) {
-        if (ev.type === "pixelSize") {
-          clearTimeout(fallback);
-          input.off("data", onData);
-          resolve({ width: ev.width, height: ev.height });
-          return;
-        }
-      }
-    };
-    input.on("data", onData);
-  });
-}
-
 /** TUIブラウザ本体。quitで解決するPromiseを返す。 */
-export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<void> {
+export async function openApp(
+  rawUrl: string,
+  io: AppIO = processIO(),
+  choice?: BrowserChoice,
+): Promise<void> {
   if (!io.output.isTTY) {
     throw new Error("terminal-browser needs a TTY (try --dump-frame for headless use)");
   }
@@ -72,18 +52,27 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
   process.on("uncaughtException", emergencyRestore);
   process.on("unhandledRejection", emergencyRestore);
 
-  const px = await waitPixelSize(parser, term, io.input);
   const { cols, rows } = term.cells();
+  const probe = await probeTerminal(parser, io.input, io.output, { cols, rows });
+  const reason = refusal(probe.kitty, process.env);
+  if (reason) {
+    // 画像を出せない端末では空の画面のまま待たせず、理由と飛ばし方を返す
+    term.restore();
+    throw new Error(reason);
+  }
+  const px = probe.px;
   const size: TermSize = { cols, rows, pxWidth: px.width, pxHeight: px.height };
+  if (probe.sgrPixels) term.enablePixelMouse();
+  const scale = scaleFor(px, { cols, rows }, process.env);
 
   const url = normalizeUrl(rawUrl);
-  const session = new Session({ size });
+  const session = new Session({ size, scale, pixelMouse: probe.sgrPixels });
   const content = session.contentSize();
   const chrome = session.chromeSize();
   let browser: BrowserAdapter;
   let server: ServerHandle;
   try {
-    browser = await BrowserAdapter.launch(content.width, content.height);
+    browser = await BrowserAdapter.launch(content.width, content.height, choice, scale);
     server = await serveActions(browser);
   } catch (err) {
     term.restore(); // 起動失敗時はrawモードを解いてからエラーを見せる
@@ -158,13 +147,23 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
 
   /** ブラウザ側の状態をchrome UIページへ反映する。 */
   let loading = false;
+  // 読み込みに失敗したURL。エラー画面を出している間もURLバーには打ったURLを残す
+  let failedUrl: string | null = null;
   const pushChromeState = async () => {
     const tabs = await browser.list().catch(() => []);
     await browser.setChromeState({
       tabs: tabs.map((t) => ({ title: t.title || t.url, active: t.active })),
-      url: browser.page.url(),
+      url: failedUrl ?? browser.page.url(),
       loading,
     });
+  };
+
+  /** URLを開く。届かなければ白紙のままにせず、理由をページに描く。 */
+  const go = async (target: string) => {
+    const err = await browser.navigate(target);
+    failedUrl = err ? target : null;
+    if (err) await browser.showError(target, err);
+    await pushChromeState();
   };
 
   const onChromeAction = (a: ChromeUiAction) => {
@@ -194,7 +193,7 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
         session.setChromeFocus(false);
         break;
       case "navigate":
-        void browser.navigate(normalizeUrl(a.url)).then(pushChromeState);
+        void go(normalizeUrl(a.url));
         break;
     }
   };
@@ -216,8 +215,10 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
     );
   });
 
-  browser.onStateChange((_url, isLoading) => {
+  browser.onStateChange((navUrl, isLoading) => {
     loading = isLoading;
+    // エラー画面以外へ移ったら、失敗したURLの表示をやめる
+    if (!browser.isErrorPage(navUrl)) failedUrl = null;
     void pushChromeState();
   });
   browser.onTabsChange(() => void pushChromeState());
@@ -226,7 +227,6 @@ export async function openApp(rawUrl: string, io: AppIO = processIO()): Promise<
   await browser.initChrome(chrome.width, chrome.height, onChromeAction, (png) =>
     run(session.handleChromeFrame(png)),
   );
-  await browser.navigate(url);
-  await pushChromeState();
+  await go(url);
   return done;
 }

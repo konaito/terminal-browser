@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>terminal-browser — a real browser inside your terminal</title>
-<meta name="description" content="A real, mouse-driven browser running inside your terminal. Pure TypeScript. No Electron. 21KB on npm. Built for humans and AI agents.">
+<meta name="description" content="A real, mouse-driven browser running inside your terminal. Pure TypeScript. No Electron. 29KB on npm. Built for humans and AI agents.">
 <link rel="canonical" href="https://konaito.github.io/terminal-browser/">
 <meta name="robots" content="index, follow">
 <meta name="theme-color" content="#07090c">
@@ -12,14 +12,14 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="terminal-browser">
 <meta property="og:title" content="terminal-browser — a real browser inside your terminal">
-<meta property="og:description" content="Chromium drawn as pixels in your terminal via the kitty graphics protocol. Tabs, mouse, forms — everything a browser has. Pure TypeScript, 21KB, agent-ready.">
+<meta property="og:description" content="Chromium drawn as pixels in your terminal via the kitty graphics protocol. Tabs, mouse, forms — everything a browser has. Pure TypeScript, 29KB, agent-ready.">
 <meta property="og:url" content="https://konaito.github.io/terminal-browser/">
 <meta property="og:image" content="https://konaito.github.io/terminal-browser/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="terminal-browser — a real browser inside your terminal">
-<meta name="twitter:description" content="Chromium drawn as pixels in your terminal via the kitty graphics protocol. Pure TypeScript, 21KB, agent-ready.">
+<meta name="twitter:description" content="Chromium drawn as pixels in your terminal via the kitty graphics protocol. Pure TypeScript, 29KB, agent-ready.">
 <meta name="twitter:image" content="https://konaito.github.io/terminal-browser/assets/og.png">
 <script type="application/ld+json">
 {
@@ -344,13 +344,13 @@
       <div class="cell"><div class="no">02</div><h3>Real browser chrome</h3>
         <p>Tab strip, ✕ buttons, ＋ button, back/forward, an editable URL bar — the chrome itself is <b>HTML rendered by Chromium</b>, so hover and focus states are real.</p></div>
       <div class="cell"><div class="no">03</div><h3>Mouse-first</h3>
-        <p>SGR mouse reporting converts your clicks and scrolls into CDP input events. <b>Click a tab. Close it. Type in a form.</b> Like a normal browser.</p></div>
-      <div class="cell"><div class="no">04</div><h3>21KB on npm</h3>
-        <p>The package is <b>~21KB of TypeScript</b>. Chromium comes from puppeteer's managed download. No Electron, no rust, no swift helper apps.</p></div>
+        <p>SGR mouse reporting (pixel-precise with SGR-Pixels) converts your clicks and scrolls into CDP input events. <b>Click a tab. Close it. Type in a form.</b> Like a normal browser.</p></div>
+      <div class="cell"><div class="no">04</div><h3>29KB on npm</h3>
+        <p>The package is <b>~29KB of TypeScript</b>. Chrome Headless Shell is fetched on the first run, with progress. No Electron, no rust, no swift helper apps.</p></div>
       <div class="cell"><div class="no">05</div><h3>Works over SSH</h3>
         <p>It's just escape sequences on a TTY. Preview a dev server running on a <b>remote machine</b> without port forwarding gymnastics.</p></div>
       <div class="cell"><div class="no">06</div><h3>TDD to the bone</h3>
-        <p><b>132 tests</b>, red-green verified per module — from the ANSI parser to a full fake-TTY integration test that decodes the PNG frames it draws.</p></div>
+        <p><b>186 tests</b>, red-green verified per module — from the ANSI parser to a full fake-TTY integration test that decodes the PNG frames it draws.</p></div>
     </div>
   </section>
 
@@ -397,10 +397,10 @@
     while you watch it happen live in the pane next to your conversation.</p>
     <div class="agentdemo">
 <span class="ln"><span class="p">$</span> terminal-browser action -- snapshot</span>
-<span class="ln"><span class="o">- heading "Example Domain" [level=1, ref=e1]</span></span>
-<span class="ln"><span class="o">- button "More information..." [ref=e2]</span></span>
+<span class="ln"><span class="o">- link "Learn more" [ref=e1]</span></span>
+<span class="ln"><span class="o">- text "This domain is for use in documentation examples…"</span></span>
 <span class="ln">&nbsp;</span>
-<span class="ln"><span class="p">$</span> terminal-browser action -- click <span class="hl">@e2</span></span>
+<span class="ln"><span class="p">$</span> terminal-browser action -- click <span class="hl">@e1</span></span>
 <span class="ln"><span class="o">clicked</span> <span class="c"># …and you saw it happen in your terminal</span></span>
 <span class="ln">&nbsp;</span>
 <span class="ln"><span class="p">$</span> terminal-browser action -- tab new localhost:3000</span>
@@ -423,7 +423,7 @@
       </div>
       <div class="vscard us">
         <div class="who" style="color:var(--phosphor)">TERMINAL-BROWSER</div>
-        <div class="big">21KB</div>
+        <div class="big">29KB</div>
         <ul>
           <li>Pure TypeScript, MIT licensed</li>
           <li>Anywhere Node 18+ runs</li>
@@ -438,7 +438,10 @@
     <h2>Sixty seconds to a browser<br>in your prompt.</h2>
     <div class="agentdemo">
 <span class="ln"><span class="c"># requires a kitty-graphics terminal (ghostty / kitty / WezTerm)</span></span>
+<span class="ln"><span class="c"># tested end to end in Specter (a Ghostty fork) only</span></span>
+<span class="ln"><span class="c"># refused by mistake? prefix TERMINAL_BROWSER_FORCE=1</span></span>
 <span class="ln"><span class="p">$</span> npx @konaito/terminal-browser open example.com</span>
+<span class="ln"><span class="c"># first run fetches Chrome Headless Shell (~97 MB) and shows the progress</span></span>
 <span class="ln">&nbsp;</span>
 <span class="ln"><span class="c"># keys: Ctrl+L url · Ctrl+T new tab · Ctrl+N next tab · Ctrl+R reload · Ctrl+Q quit</span></span>
 <span class="ln"><span class="c"># or just use the mouse.</span></span>

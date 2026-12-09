@@ -198,3 +198,42 @@ describe("Session frames", () => {
     expect(cmds).toContainEqual({ type: "setViewport", width: 2000, height: 1120 });
   });
 });
+
+describe("Session with SGR-Pixels mouse", () => {
+  test("mouse coordinates are pixels, not cells", () => {
+    const s = new Session({
+      size: { cols: 41, rows: 21, pxWidth: 698, pxHeight: 714 },
+      scale: 2,
+      pixelMouse: true,
+    });
+    const cmds = s.handleTerm({ type: "mouse", action: "press", button: "left", col: 321, row: 168 });
+    expect(cmds).toEqual([
+      {
+        type: "cdp",
+        method: "Input.dispatchMouseEvent",
+        params: { type: "mousePressed", x: 160, y: 50, button: "left", buttons: 1, clickCount: 1 },
+      },
+    ]);
+  });
+
+  test("wheel at a pixel position", () => {
+    const s = new Session({
+      size: { cols: 41, rows: 21, pxWidth: 698, pxHeight: 714 },
+      scale: 2,
+      pixelMouse: true,
+    });
+    const [cmd] = s.handleTerm({ type: "wheel", dir: "down", col: 321, row: 168 });
+    expect((cmd as { params: { x: number; y: number } }).params).toMatchObject({ x: 160, y: 50 });
+  });
+
+  test("a press in the chrome strip goes to the chrome page", () => {
+    const s = new Session({
+      size: { cols: 41, rows: 21, pxWidth: 698, pxHeight: 714 },
+      scale: 2,
+      pixelMouse: true,
+    });
+    expect(s.handleTerm({ type: "mouse", action: "press", button: "left", col: 100, row: 30 })).toEqual([
+      { type: "chromeMouse", event: "press", x: 50, y: 15 },
+    ]);
+  });
+});

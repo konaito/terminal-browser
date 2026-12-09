@@ -6,10 +6,12 @@ export type CliCommand =
   | { cmd: "version" }
   | { cmd: "ls" }
   | { cmd: "action"; args: string[] }
-  | { cmd: "dump-frame"; out: string; url: string };
+  | { cmd: "dump-frame"; out: string; url: string }
+  | { cmd: "usage"; message: string };
 
 export function parseArgs(argv: string[]): CliCommand {
-  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "help") {
+  // open の後ろの --help も help にする（url として開かない）
+  if (argv.length === 0 || argv[0] === "help" || (argv[0] !== "action" && argv.includes("--help"))) {
     return { cmd: "help" };
   }
   if (argv[0] === "--version" || argv[0] === "-v") {
@@ -23,6 +25,9 @@ export function parseArgs(argv: string[]): CliCommand {
     return { cmd: "action", args: rest };
   }
   if (argv[0] === "--dump-frame") {
+    if (!argv[1] || !argv[2]) {
+      return { cmd: "usage", message: "usage: terminal-browser --dump-frame <out.png> <url>" };
+    }
     return { cmd: "dump-frame", out: argv[1], url: argv[2] };
   }
   const DIRS: SplitDir[] = ["right", "left", "down", "up"];
@@ -43,6 +48,9 @@ export function parseArgs(argv: string[]): CliCommand {
     positional.push(argv[i]);
   }
   const url = positional[0] === "open" ? positional[1] : positional[0];
+  if (!url) {
+    return { cmd: "usage", message: "usage: terminal-browser open <url> (for example: terminal-browser open example.com)" };
+  }
   const result: CliCommand = { cmd: "open", url };
   if (headless) result.headless = true;
   if (split) result.split = split;

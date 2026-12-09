@@ -16,7 +16,7 @@ export interface TermOutput {
 }
 
 const ENTER = "\x1b[?1049h\x1b[?25l\x1b[?1003h\x1b[?1006h\x1b[2J";
-const LEAVE = "\x1b[?1006l\x1b[?1003l\x1b[?25h\x1b[?1049l";
+const LEAVE = "\x1b[?1016l\x1b[?1006l\x1b[?1003l\x1b[?25h\x1b[?1049l";
 
 /** TTYのraw mode・マウスモード・代替スクリーンの薄いアダプタ。ストリームは注入可能。 */
 export class Term {
@@ -44,6 +44,11 @@ export class Term {
 
   write(data: string): void {
     this.output.write(data);
+  }
+
+  /** マウス位置をセルでなくピクセルで受け取る（SGR-Pixels）。終了時に LEAVE で戻す。 */
+  enablePixelMouse(): void {
+    this.output.write("\x1b[?1016h");
   }
 
   /** CSI 14 t でピクセルサイズを問い合わせる（応答はinput側でpixelSizeイベントとして届く）。 */

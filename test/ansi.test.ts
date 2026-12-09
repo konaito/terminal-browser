@@ -114,3 +114,36 @@ describe("AnsiParser terminal reports", () => {
     ]);
   });
 });
+
+describe("terminal capability replies", () => {
+  test("kitty graphics query reply OK", () => {
+    const p = new AnsiParser();
+    expect(p.feed(Buffer.from("\x1b_Gi=31;OK\x1b\\"))).toEqual([{ type: "kittyGraphics", ok: true }]);
+  });
+
+  test("kitty graphics query reply with an error", () => {
+    const p = new AnsiParser();
+    expect(p.feed(Buffer.from("\x1b_Gi=31;ENOTSUPPORTED:nope\x1b\\"))).toEqual([
+      { type: "kittyGraphics", ok: false },
+    ]);
+  });
+
+  test("APC reply split across chunks", () => {
+    const p = new AnsiParser();
+    expect(p.feed(Buffer.from("\x1b_Gi=31;O"))).toEqual([]);
+    expect(p.feed(Buffer.from("K\x1b\\a"))).toEqual([
+      { type: "kittyGraphics", ok: true },
+      { type: "text", text: "a" },
+    ]);
+  });
+
+  test("DECRPM mode report", () => {
+    const p = new AnsiParser();
+    expect(p.feed(Buffer.from("\x1b[?1016;1$y"))).toEqual([{ type: "modeReport", mode: 1016, value: 1 }]);
+  });
+
+  test("primary device attributes", () => {
+    const p = new AnsiParser();
+    expect(p.feed(Buffer.from("\x1b[?62;22c"))).toEqual([{ type: "deviceAttributes" }]);
+  });
+});

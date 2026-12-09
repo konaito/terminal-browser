@@ -1,0 +1,3 @@
+[test]
+# 試験の Chrome を CLI と同じ経路（src/chrome.ts の resolveBrowser）で先にそろえる
+preload = ["./test/setup.ts"]

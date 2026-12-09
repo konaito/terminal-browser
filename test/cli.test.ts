@@ -21,6 +21,11 @@ describe("parseArgs", () => {
     expect(parseArgs(["--help"])).toEqual({ cmd: "help" });
   });
 
+  test("open --help shows help instead of opening a url named --help", () => {
+    expect(parseArgs(["open", "--help"])).toEqual({ cmd: "help" });
+    expect(parseArgs(["open", "example.com", "--help"])).toEqual({ cmd: "help" });
+  });
+
   test("--version shows version", () => {
     expect(parseArgs(["--version"])).toEqual({ cmd: "version" });
   });
@@ -75,5 +80,23 @@ describe("parseArgs split", () => {
       url: "example.com",
       split: "right",
     });
+  });
+});
+
+describe("parseArgs missing arguments", () => {
+  test("--dump-frame without out and url is a usage error, not a crash", () => {
+    const r = parseArgs(["--dump-frame"]);
+    expect(r.cmd).toBe("usage");
+    expect((r as { message: string }).message).toContain("--dump-frame <out.png> <url>");
+  });
+
+  test("--dump-frame with only the output path is a usage error", () => {
+    expect(parseArgs(["--dump-frame", "out.png"]).cmd).toBe("usage");
+  });
+
+  test("open without a url is a usage error", () => {
+    const r = parseArgs(["open"]);
+    expect(r.cmd).toBe("usage");
+    expect((r as { message: string }).message).toContain("open <url>");
   });
 });

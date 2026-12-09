@@ -62,8 +62,25 @@ export class Session {
   private content = new FrameLane(CONTENT_IDS, 3);
   private chrome = new FrameLane(CHROME_IDS, 1);
 
-  constructor(opts: { size: TermSize }) {
-    this.geo = new Geometry(opts.size);
+  private scale: number;
+  private pixelMouse: boolean;
+
+  /**
+   * scale: ページを描く倍率（devicePixelRatio）。
+   * pixelMouse: マウスの col/row が端末ピクセル座標（SGR-Pixels, 1016）で届く。
+   */
+  constructor(opts: { size: TermSize; scale?: number; pixelMouse?: boolean }) {
+    this.scale = opts.scale ?? 1;
+    this.pixelMouse = opts.pixelMouse ?? false;
+    this.geo = new Geometry(opts.size, this.scale);
+  }
+
+  private toChromePx(col: number, row: number) {
+    return this.pixelMouse ? this.geo.pixelToChromePx(col, row) : this.geo.cellToChromePx(col, row);
+  }
+
+  private toContentPx(col: number, row: number) {
+    return this.pixelMouse ? this.geo.pixelToContentPx(col, row) : this.geo.cellToContentPx(col, row);
   }
 
   setChromeFocus(focused: boolean): void {
@@ -90,7 +107,7 @@ export class Session {
     }
     switch (ev.type) {
       case "mouse": {
-        const chromePx = this.geo.cellToChromePx(ev.col, ev.row);
+        const chromePx = this.toChromePx(ev.col, ev.row);
         if (chromePx) {
           return [{ type: "chromeMouse", event: ev.action, x: chromePx.x, y: chromePx.y }];
         }
@@ -124,7 +141,7 @@ export class Session {
   }
 
   handleResize(size: TermSize): Command[] {
-    this.geo = new Geometry(size);
+    this.geo = new Geometry(size, this.scale);
     this.content.invalidate();
     this.chrome.invalidate();
     const { width, height } = this.geo.contentSize();
@@ -140,7 +157,7 @@ export class Session {
   }
 
   private forwardMouse(ev: Extract<TermEvent, { type: "mouse" }>): Command[] {
-    const px = this.geo.cellToContentPx(ev.col, ev.row);
+    const px = this.toContentPx(ev.col, ev.row);
     if (!px) return [];
     const typeMap = {
       press: "mousePressed",
@@ -161,7 +178,7 @@ export class Session {
   }
 
   private forwardWheel(ev: Extract<TermEvent, { type: "wheel" }>): Command[] {
-    const px = this.geo.cellToContentPx(ev.col, ev.row);
+    const px = this.toContentPx(ev.col, ev.row);
     if (!px) return [];
     return [
       {
