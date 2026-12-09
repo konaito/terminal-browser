@@ -111,7 +111,7 @@ bun run build     # tsc → dist/
 bun src/main.ts open example.com   # run from source
 ```
 
-No Chrome setup is needed. On the first `bun test`, `test/setup.ts` (a preload in `bunfig.toml`) downloads Chrome Headless Shell (about 97 MB) through the same code path the CLI uses (`resolveBrowser` in `src/chrome.ts`). Tests keep it in the gitignored `.state/puppeteer`, so your `~/.cache/puppeteer` is never written. Set `PUPPETEER_CACHE_DIR` to use another cache, or `PUPPETEER_EXECUTABLE_PATH` to use a chrome-headless-shell you already have.
+No Chrome setup is needed. On the first `bun test`, `test/setup.ts` (a preload in `bunfig.toml`) downloads Chrome Headless Shell (about 97 MB) through the same code path the CLI uses (`resolveBrowser` in `src/chrome.ts`). Tests keep it in the gitignored `.state/puppeteer`, so your `~/.cache/puppeteer` is never written. `bun install` does not run puppeteer's own download (`"trustedDependencies": []` in `package.json`). Set `PUPPETEER_CACHE_DIR` to use another cache, or `PUPPETEER_EXECUTABLE_PATH` to use a chrome-headless-shell you already have.
 
 ## License
 

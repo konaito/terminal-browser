@@ -54,5 +54,6 @@
     "wezterm",
     "ai-agent",
     "agent-browser"
-  ]
+  ],
+  "trustedDependencies": []
 }
