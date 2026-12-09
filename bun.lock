@@ -5,6 +5,7 @@
     "": {
       "name": "@konaito/terminal-browser",
       "dependencies": {
+        "@puppeteer/browsers": "^2.13.2",
         "puppeteer": "^24.0.0",
       },
       "devDependencies": {

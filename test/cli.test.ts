@@ -77,3 +77,21 @@ describe("parseArgs split", () => {
     });
   });
 });
+
+describe("parseArgs missing arguments", () => {
+  test("--dump-frame without out and url is a usage error, not a crash", () => {
+    const r = parseArgs(["--dump-frame"]);
+    expect(r.cmd).toBe("usage");
+    expect((r as { message: string }).message).toContain("--dump-frame <out.png> <url>");
+  });
+
+  test("--dump-frame with only the output path is a usage error", () => {
+    expect(parseArgs(["--dump-frame", "out.png"]).cmd).toBe("usage");
+  });
+
+  test("open without a url is a usage error", () => {
+    const r = parseArgs(["open"]);
+    expect(r.cmd).toBe("usage");
+    expect((r as { message: string }).message).toContain("open <url>");
+  });
+});

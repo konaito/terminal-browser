@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test";
+import { EventEmitter } from "node:events";
+import { AnsiParser } from "../src/ansi.ts";
+import { PROBE_QUERY, probeTerminal, scaleFor, unsupportedMessage } from "../src/probe.ts";
+
+class FakeInput extends EventEmitter {
+  off(ev: string, fn: (...a: never[]) => void) {
+    return super.off(ev, fn) as this;
+  }
+}
+
+function run(reply: string | null, timeoutMs = 200) {
+  const input = new FakeInput();
+  const written: string[] = [];
+  const out = {
+    write: (s: string) => {
+      written.push(s);
+      if (reply !== null) setTimeout(() => input.emit("data", Buffer.from(reply, "binary")), 5);
+      return true;
+    },
+  };
+  const res = probeTerminal(new AnsiParser(), input as never, out, { cols: 80, rows: 24 }, timeoutMs);
+  return { res, written };
+}
+
+describe("probeTerminal", () => {
+  test("asks for pixel size, kitty graphics, SGR-Pixels and device attributes in one write", async () => {
+    const { res, written } = run(null, 50);
+    await res;
+    expect(written).toEqual([PROBE_QUERY]);
+    expect(PROBE_QUERY).toContain("\x1b[14t");
+    expect(PROBE_QUERY).toContain("a=q");
+    expect(PROBE_QUERY).toContain("\x1b[?1016$p");
+    expect(PROBE_QUERY.endsWith("\x1b[c")).toBe(true);
+  });
+
+  test("a kitty-capable terminal (Ghostty-like reply)", async () => {
+    const { res } = run("\x1b[4;714;698t\x1b_Gi=31;OK\x1b\\\x1b[?1016;2$y\x1b[?62;22c");
+    expect(await res).toEqual({
+      px: { width: 698, height: 714 },
+      kitty: true,
+      sgrPixels: true,
+    });
+  });
+
+  test("a terminal without kitty graphics answers DA1 but not the graphics query", async () => {
+    const { res } = run("\x1b[4;480;800t\x1b[?1016;0$y\x1b[?1;2c");
+    const r = await res;
+    expect(r.kitty).toBe(false);
+    expect(r.sgrPixels).toBe(false);
+  });
+
+  test("no reply at all falls back to an estimate and does not block", async () => {
+    const { res } = run(null, 50);
+    expect(await res).toEqual({ px: { width: 800, height: 480 }, kitty: undefined, sgrPixels: false });
+  });
+});
+
+describe("unsupportedMessage", () => {
+  test("names tmux when running inside tmux", () => {
+    expect(unsupportedMessage({ TMUX: "/tmp/tmux-501/default,1,0" })).toContain("tmux");
+  });
+  test("names the terminal otherwise", () => {
+    const msg = unsupportedMessage({ TERM_PROGRAM: "Apple_Terminal" });
+    expect(msg).toContain("Apple_Terminal");
+    expect(msg).toContain("Ghostty");
+  });
+});
+
+describe("scaleFor (HiDPI)", () => {
+  test("Retina cell (about 34px tall) renders pages at 2x", () => {
+    expect(scaleFor({ width: 698, height: 714 }, { cols: 41, rows: 21 }, {})).toBe(2);
+  });
+  test("1x cell (about 17px tall) stays at 1x", () => {
+    expect(scaleFor({ width: 800, height: 408 }, { cols: 100, rows: 24 }, {})).toBe(1);
+  });
+  test("TERMINAL_BROWSER_SCALE overrides the guess", () => {
+    expect(scaleFor({ width: 698, height: 714 }, { cols: 41, rows: 21 }, { TERMINAL_BROWSER_SCALE: "1" })).toBe(1);
+    expect(scaleFor({ width: 800, height: 408 }, { cols: 100, rows: 24 }, { TERMINAL_BROWSER_SCALE: "1.5" })).toBe(1.5);
+  });
+});

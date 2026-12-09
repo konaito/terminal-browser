@@ -1,6 +1,7 @@
 import puppeteer, { type Browser, type CDPSession, type Page } from "puppeteer";
 import type { PageLike, TabInfo, TabsLike } from "./actions.js";
 import type { PxSize } from "./coords.js";
+import type { BrowserChoice } from "./chrome.js";
 import { CHROME_HTML } from "./chromeui.js";
 
 export type ChromeUiAction =
@@ -33,28 +34,43 @@ export class BrowserAdapter implements TabsLike {
   private chromeFrameCb: ((png: Buffer) => void) | null = null;
   private chromeShotQueued = false;
   private viewport: PxSize;
+  private errorPageUrl = "";
 
   private constructor(
     private browser: Browser,
     firstPage: Page,
     viewport: PxSize,
+    /** devicePixelRatio。端末の物理ピクセルに合わせて描くための倍率。 */
+    private scale = 1,
   ) {
     this.pages = [firstPage];
     this.viewport = viewport;
     this.watchPage(firstPage);
   }
 
-  static async launch(width: number, height: number): Promise<BrowserAdapter> {
+  /** width/height は CSS ピクセル。scale を掛けた物理ピクセルでフレームが届く。 */
+  static async launch(
+    width: number,
+    height: number,
+    choice?: BrowserChoice,
+    scale = 1,
+  ): Promise<BrowserAdapter> {
     // chrome-headless-shell（旧headless）を使う。新headlessはmacOSのディスプレイ
     // スリープ中にコンポジタが止まり、screencast/screenshotが完全に停止するため。
     // shellはWindowServer非依存で、バックグラウンドページも常に描画される。
+    // 取得できずに端末の Google Chrome を使うときだけ新headlessで起動する（旧headlessは Chrome 132 で無くなった）。
     const browser = await puppeteer.launch({
-      headless: "shell",
-      defaultViewport: { width, height },
+      headless: choice?.kind === "system" ? true : "shell",
+      ...(choice ? { executablePath: choice.executablePath } : {}),
+      defaultViewport: { width, height, deviceScaleFactor: scale },
       args: ["--no-first-run", "--mute-audio", `--window-size=${width},${height}`],
     });
     const page = (await browser.pages())[0] ?? (await browser.newPage());
-    return new BrowserAdapter(browser, page, { width, height });
+    return new BrowserAdapter(browser, page, { width, height }, scale);
+  }
+
+  private vp() {
+    return { ...this.viewport, deviceScaleFactor: this.scale };
   }
 
   get page(): Page {
@@ -70,7 +86,7 @@ export class BrowserAdapter implements TabsLike {
   async newTab(url: string): Promise<void> {
     try {
       const page = await this.browser.newPage();
-      await page.setViewport(this.viewport).catch(() => {});
+      await page.setViewport(this.vp()).catch(() => {});
       this.pages.push(page);
       this.watchPage(page);
       await page.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
@@ -111,8 +127,36 @@ export class BrowserAdapter implements TabsLike {
 
   // --- page operations (常にアクティブタブに対して) ---
 
-  async navigate(url: string): Promise<void> {
-    await this.page.goto(url, { waitUntil: "domcontentloaded" }).catch(() => {});
+  /** アクティブタブを url へ移す。読み込めなければ理由（net::ERR_... など）を返す。 */
+  async navigate(url: string): Promise<string | null> {
+    try {
+      await this.page.goto(url, { waitUntil: "domcontentloaded" });
+      return null;
+    } catch (err) {
+      return err instanceof Error ? err.message.split("\n")[0] : String(err);
+    }
+  }
+
+  /** 読み込めなかったことをページとして描く（headless shell は Chrome のエラー画面を出さず白紙になるため）。 */
+  async showError(url: string, error: string): Promise<void> {
+    const esc = (t: string) =>
+      t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Can't reach this page</title></head>
+<body data-tb-error style="margin:0;font:16px/1.5 -apple-system,system-ui,sans-serif;color:#202124;background:#fff">
+<main style="max-width:560px;margin:15vh auto 0;padding:0 24px">
+<h1 style="font-size:22px;font-weight:600;margin:0 0 12px">Can't reach this page</h1>
+<p style="margin:0 0 8px;word-break:break-all">${esc(url)}</p>
+<p style="margin:0;color:#5f6368;font-family:ui-monospace,monospace;font-size:14px">${esc(error)}</p>
+<p style="margin:16px 0 0;color:#5f6368;font-size:14px">Check the address and press Ctrl+L to try again.</p>
+</main></body></html>`;
+    // setContent はエラー画面（chrome-error://）の上だと2回目以降に描かれないことがあるので、data: URL へ移る
+    this.errorPageUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+    await this.page.goto(this.errorPageUrl, { waitUntil: "domcontentloaded" }).catch(() => {});
+  }
+
+  /** showError が出したエラー画面のURLか。 */
+  isErrorPage(url: string): boolean {
+    return url === this.errorPageUrl || url.startsWith("chrome-error:");
   }
 
   async reload(): Promise<void> {
@@ -121,7 +165,7 @@ export class BrowserAdapter implements TabsLike {
 
   async setViewport(width: number, height: number): Promise<void> {
     this.viewport = { width, height };
-    await this.page.setViewport({ width, height }).catch(() => {});
+    await this.page.setViewport(this.vp()).catch(() => {});
   }
 
   async send(method: string, params: Record<string, unknown>): Promise<void> {
@@ -157,7 +201,7 @@ export class BrowserAdapter implements TabsLike {
     this.chromeFrameCb = onFrame;
     const page = await this.browser.newPage();
     this.chromePage = page;
-    await page.setViewport({ width, height });
+    await page.setViewport({ width, height, deviceScaleFactor: this.scale });
     await page.exposeFunction("tbAction", (a: ChromeUiAction) => {
       onAction(a);
       void this.refreshChrome(); // hover/focus等の見た目変化を反映
@@ -275,8 +319,8 @@ export class BrowserAdapter implements TabsLike {
     await this.cdp.send("Page.startScreencast", {
       format: "png",
       everyNthFrame: 1,
-      maxWidth: this.viewport.width,
-      maxHeight: this.viewport.height,
+      maxWidth: Math.round(this.viewport.width * this.scale),
+      maxHeight: Math.round(this.viewport.height * this.scale),
     });
   }
 }

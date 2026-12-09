@@ -9,7 +9,10 @@ export type TermEvent =
   | { type: "wheel"; dir: "up" | "down"; col: number; row: number }
   | { type: "key"; key: string; ctrl?: boolean }
   | { type: "text"; text: string }
-  | { type: "pixelSize"; width: number; height: number };
+  | { type: "pixelSize"; width: number; height: number }
+  | { type: "kittyGraphics"; ok: boolean }
+  | { type: "modeReport"; mode: number; value: number }
+  | { type: "deviceAttributes" };
 
 const ESC = 0x1b;
 const BUTTONS = ["left", "middle", "right", "none"] as const;
@@ -46,6 +49,15 @@ export class AnsiParser {
           const ev = this.parseCsi(this.buf.subarray(i + 2, end + 1));
           if (ev) events.push(ev);
           i = end + 1;
+          continue;
+        }
+        if (this.buf[i + 1] === 0x5f /* _ */) {
+          // APC（kitty graphics の応答 ESC _ G ... ESC \）
+          const end = this.findSt(i + 2);
+          if (end < 0) break; // 応答未完
+          const ev = this.parseApc(this.buf.subarray(i + 2, end).toString("binary"));
+          if (ev) events.push(ev);
+          i = end + 2;
           continue;
         }
         events.push({ type: "key", key: "Escape" });
@@ -94,6 +106,20 @@ export class AnsiParser {
     return [];
   }
 
+  /** ST（ESC \\）の位置を返す。未完なら-1。 */
+  private findSt(from: number): number {
+    for (let j = from; j + 1 < this.buf.length; j++) {
+      if (this.buf[j] === ESC && this.buf[j + 1] === 0x5c) return j;
+    }
+    return -1;
+  }
+
+  private parseApc(body: string): TermEvent | null {
+    if (!body.startsWith("G")) return null;
+    const msg = body.slice(body.indexOf(";") + 1);
+    return { type: "kittyGraphics", ok: msg === "OK" };
+  }
+
   /** CSIの終端バイト(0x40-0x7e)の位置を返す。未完なら-1。 */
   private findCsiEnd(from: number): number {
     for (let j = from; j < this.buf.length; j++) {
@@ -130,6 +156,13 @@ export class AnsiParser {
         return { type: "pixelSize", width: parts[2], height: parts[1] };
       }
       return null;
+    }
+    if (final === "y" && inner.startsWith("?") && inner.endsWith("$")) {
+      const [mode, value] = inner.slice(1, -1).split(";").map(Number);
+      return { type: "modeReport", mode, value };
+    }
+    if (final === "c" && inner.startsWith("?")) {
+      return { type: "deviceAttributes" };
     }
     if (final in ARROWS && inner === "") {
       return { type: "key", key: ARROWS[final] };

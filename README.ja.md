@@ -11,25 +11,30 @@ npx @konaito/terminal-browser open example.com
 ## 仕組み
 
 1. **描画**: ヘッドレスChromiumをCDP `Page.startScreencast` でPNGフレームとして受け取り、[kitty graphics protocol](https://sw.kovidgoyal.net/kitty/graphics-protocol/) でターミナルに直接ピクセル描画する
-2. **マウス**: SGRマウスレポート（`CSI ?1003h` + `?1006h`）でクリック・移動・ホイールを受け取り、セル座標→ピクセル座標に変換して CDP `Input.dispatchMouseEvent` に転送する
+2. **マウス**: SGRマウスレポート（`CSI ?1003h` + `?1006h`）でクリック・移動・ホイールを受け取り、CDP `Input.dispatchMouseEvent` に転送する。端末が SGR-Pixels（`?1016h`。Ghostty、kitty、WezTerm など）に対応していれば位置をピクセルで受け取るので、小さいリンクも外さない。対応していなければセルの中心を使う。Retina では2倍で描くので、文字はふつうの大きさで見える（`TERMINAL_BROWSER_SCALE=1` で1倍に戻せる）
 3. **キーボード**: raw modeのstdinをパースして CDP `Input.dispatchKeyEvent` / `insertText` に転送する
 
 Electronもrustもswiftも使わない。ターミナルが提供する機能だけで完結する。
 
 ## 動作要件
 
-- kitty graphics protocol対応ターミナル（kitty / ghostty / WezTerm / VS Code 1.80+ など）
-- Node.js 18+（Chromiumはpuppeteerが自動ダウンロード）
+- kitty graphics protocol対応ターミナル（kitty / ghostty / WezTerm / VS Code 1.80+ など）。対応しない端末（Terminal.app、tmux の中）では、空の画面にせず理由を1行で出して止まる
+- Node.js 18+
+
+初回の起動で Chrome Headless Shell（約97MB）を puppeteer のキャッシュ（`~/.cache/puppeteer`、または `PUPPETEER_CACHE_DIR`）へ取得し、進み具合を表示する。npm 12 は依存の postinstall を既定で走らせないので、puppeteer の postinstall には頼らない。取得に失敗したときは、入っている Google Chrome を使う。`PUPPETEER_EXECUTABLE_PATH` で任意の Chrome を指定することもできる。
 
 ## 使い方
 
 ```bash
 terminal-browser open <url>            # URLを開く（localhost:3000 やローカルhtmlパスもOK）
-terminal-browser open <url> --split right   # tmux内なら右ペインに分割で開く
+terminal-browser open <url> --split right   # 右に分割したペインで開く（macOS の Specter / Ghostty）
 terminal-browser ls                    # 起動中インスタンス一覧
 terminal-browser action -- snapshot    # エージェント操作（click/fill/eval/read/tab...）
 terminal-browser open <url> --headless # TUIなしでaction専用サーブ
+terminal-browser --dump-frame out.png <url>  # 描画した1フレームを保存する（TTY不要）
 ```
+
+届かない URL を開くと、ネットワークのエラー（`net::ERR_NAME_NOT_RESOLVED` など）を書いた「Can't reach this page」の画面を出す。`--dump-frame` はそのエラーで終了する。
 
 描画はフレーム差し替え方式（新フレームを重ねてから旧フレームを削除）+ 変化のないフレームのskipでチラつきを抑えている。
 
@@ -64,15 +69,15 @@ terminal-browser open <url> --headless # TUIなしでaction専用サーブ
 | 入力 | 端末 + swiftバックグラウンドアプリ | 端末エスケープシーケンスのみ |
 | スムーズスクロール | あり（トラックパッド直読み） | ホイール単位 |
 | タブ | あり | あり（Ctrl+T / Ctrl+N、`action tab`） |
-| 分割ペイン | 自前実装 | tmux委譲（`--split right` はtmux内でのみ） |
+| 分割ペイン | 自前実装 | `--split right` で Specter / Ghostty のペインを分割（AppleScript） |
 | エージェント操作 | `action` CLI | `action` CLI（snapshot/click/fill/eval/read/tab） |
-| 配布 | curlインストーラー（129MB） | npm（コードは数十KB、Chromiumは初回DL） |
+| 配布 | curlインストーラー（129MB） | npm（コードは約29KB、Chrome Headless Shell は初回DL） |
 
 ## 開発
 
 ```bash
 bun install
-bun test          # ユニットテスト
+bun test          # ユニットテストと統合テスト（176件）
 bun run build     # tsc → dist/
 bun src/main.ts open example.com   # 開発実行
 ```

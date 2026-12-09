@@ -44,3 +44,32 @@ describe("Geometry cellToChromePx", () => {
     expect(geo.cellToChromePx(1, 3)).toBeNull();
   });
 });
+
+describe("Geometry on HiDPI (scale 2)", () => {
+  // Retina: 41列x21行、698x714 物理px → セルは約17x34px
+  const hi = new Geometry({ cols: 41, rows: 21, pxWidth: 698, pxHeight: 714 }, 2);
+
+  test("content and chrome sizes are in CSS pixels (physical / scale)", () => {
+    expect(hi.contentSize()).toEqual({ width: 349, height: 323 }); // (714 - 2*34) / 2
+    expect(hi.chromeSize()).toEqual({ width: 349, height: 34 });
+  });
+
+  test("cell clicks map to CSS pixels", () => {
+    expect(hi.cellToContentPx(1, 3)).toEqual({ x: 4, y: 8 });
+  });
+});
+
+describe("Geometry pixel mouse (SGR-Pixels)", () => {
+  const hi = new Geometry({ cols: 41, rows: 21, pxWidth: 698, pxHeight: 714 }, 2);
+
+  test("a pixel in the content area maps to the exact CSS pixel", () => {
+    // y=168 物理px は chrome(68px) の下 100px → CSS 50px
+    expect(hi.pixelToContentPx(321, 168)).toEqual({ x: 160, y: 50 });
+  });
+
+  test("a pixel in the chrome strip maps to chrome CSS pixels", () => {
+    expect(hi.pixelToContentPx(100, 30)).toBeNull();
+    expect(hi.pixelToChromePx(100, 30)).toEqual({ x: 50, y: 15 });
+    expect(hi.pixelToChromePx(100, 200)).toBeNull();
+  });
+});

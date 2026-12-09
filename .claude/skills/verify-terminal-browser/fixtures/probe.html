@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>tb-probe</title>
+<style>
+  body { margin: 0; font: 16px sans-serif; }
+  #target { position: fixed; left: 0; top: 0; width: 50%; height: 120px; background: #2a6; color: #fff; }
+  #field { position: fixed; left: 55%; top: 20px; width: 40%; font-size: 20px; }
+  #tall { height: 5000px; background: linear-gradient(#fff, #36c); }
+</style>
+</head>
+<body>
+<button id="target" data-testid="target">click me</button>
+<input id="field" data-testid="field" placeholder="type here">
+<div id="tall"></div>
+<script>
+  // 検証は文言でなく window.tb の値で見る（action -- eval 'JSON.stringify(window.tb)'）
+  window.tb = { clicks: 0, lastClick: null, wheel: 0, keys: "", moves: 0 };
+  document.getElementById("target").addEventListener("click", (e) => {
+    tb.clicks += 1;
+    tb.lastClick = [e.clientX, e.clientY];
+  });
+  addEventListener("wheel", (e) => { tb.wheel += e.deltaY; }, { passive: true });
+  addEventListener("mousemove", () => { tb.moves += 1; });
+  document.getElementById("field").addEventListener("input", (e) => { tb.keys = e.target.value; });
+</script>
+</body>
+</html>

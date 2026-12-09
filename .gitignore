@@ -3,3 +3,4 @@ dist/
 .state/
 *.tgz
 smoke.png
+artifacts/
