@@ -82,6 +82,8 @@ bun run build     # tsc → dist/
 bun src/main.ts open example.com   # 開発実行
 ```
 
+Chrome の準備は要りません。最初の `bun test` で、`bunfig.toml` の preload の `test/setup.ts` が Chrome Headless Shell（約97MB）を取得します。取得には CLI と同じ `src/chrome.ts` の `resolveBrowser` を使います。試験用の Chrome は gitignore 済みの `.state/puppeteer` に置くので、`~/.cache/puppeteer` には書き込みません。別のキャッシュを使うときは `PUPPETEER_CACHE_DIR` を指定します。手元の chrome-headless-shell を使うときは `PUPPETEER_EXECUTABLE_PATH` を指定します。
+
 ## License
 
 MIT © konaito
