@@ -78,7 +78,7 @@ terminal-browser --dump-frame out.png <url>  # 描画した1フレームを保�
 
 ```bash
 bun install
-bun test          # ユニットテストと統合テスト（180件）
+bun test          # ユニットテストと統合テスト（186件）
 bun run build     # tsc → dist/
 bun src/main.ts open example.com   # 開発実行
 ```

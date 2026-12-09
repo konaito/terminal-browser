@@ -110,7 +110,7 @@ rounded tabs, hover states and the focus ring look and behave like a real browse
 
 ```bash
 bun install
-bun test          # unit + integration tests (180, written test-first)
+bun test          # unit + integration tests (186, written test-first)
 bun run build     # tsc → dist/
 bun src/main.ts open example.com   # run from source
 ```
