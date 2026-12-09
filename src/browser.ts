@@ -63,7 +63,14 @@ export class BrowserAdapter implements TabsLike {
       headless: choice?.kind === "system" ? true : "shell",
       ...(choice ? { executablePath: choice.executablePath } : {}),
       defaultViewport: { width, height, deviceScaleFactor: scale },
-      args: ["--no-first-run", "--mute-audio", `--window-size=${width},${height}`],
+      args: [
+        "--no-first-run",
+        "--mute-audio",
+        `--window-size=${width},${height}`,
+        // screencast は viewport の deviceScaleFactor を無視して CSS ピクセルで返すので、
+        // 合成の段で倍率を掛けて物理ピクセルのフレームにする
+        ...(scale !== 1 ? [`--force-device-scale-factor=${scale}`] : []),
+      ],
     });
     const page = (await browser.pages())[0] ?? (await browser.newPage());
     return new BrowserAdapter(browser, page, { width, height }, scale);
@@ -166,6 +173,20 @@ export class BrowserAdapter implements TabsLike {
   async setViewport(width: number, height: number): Promise<void> {
     this.viewport = { width, height };
     await this.page.setViewport(this.vp()).catch(() => {});
+    // screencast の上限は開始したときの大きさのままなので、広げたときは張り直す
+    if (this.cdp && this.frameCb) {
+      await this.cdp.send("Page.stopScreencast").catch(() => {});
+      await this.cdp.send("Page.startScreencast", this.screencastParams()).catch(() => {});
+    }
+  }
+
+  private screencastParams() {
+    return {
+      format: "png" as const,
+      everyNthFrame: 1,
+      maxWidth: Math.round(this.viewport.width * this.scale),
+      maxHeight: Math.round(this.viewport.height * this.scale),
+    };
   }
 
   async send(method: string, params: Record<string, unknown>): Promise<void> {
@@ -316,11 +337,6 @@ export class BrowserAdapter implements TabsLike {
         ?.send("Page.screencastFrameAck", { sessionId: ev.sessionId })
         .catch(() => {});
     });
-    await this.cdp.send("Page.startScreencast", {
-      format: "png",
-      everyNthFrame: 1,
-      maxWidth: Math.round(this.viewport.width * this.scale),
-      maxHeight: Math.round(this.viewport.height * this.scale),
-    });
+    await this.cdp.send("Page.startScreencast", this.screencastParams());
   }
 }

@@ -116,3 +116,40 @@ describe("BrowserAdapter.showError twice in a row", () => {
     }
   }, 60000);
 });
+
+describe("BrowserAdapter on HiDPI (scale 2)", () => {
+  test("screencast frames come in physical pixels (CSS size x scale)", async () => {
+    const b = await BrowserAdapter.launch(348, 238, undefined, 2);
+    try {
+      const size = await new Promise<number[]>((resolve) => {
+        void b
+          .startScreencast((png) => resolve([png.readUInt32BE(16), png.readUInt32BE(20)]))
+          .then(() => b.navigate(`file://${path.join(dir, "red.html")}`));
+      });
+      expect(size).toEqual([696, 476]);
+      expect(await b.page.evaluate(() => [innerWidth, devicePixelRatio])).toEqual([348, 2]);
+    } finally {
+      await b.closeAll();
+    }
+  }, 60000);
+});
+
+describe("BrowserAdapter after the pane grows", () => {
+  test("frames follow the new viewport size instead of the size at launch", async () => {
+    const b = await BrowserAdapter.launch(200, 100);
+    try {
+      let last: number[] = [];
+      await b.startScreencast((png) => {
+        last = [png.readUInt32BE(16), png.readUInt32BE(20)];
+      });
+      await b.navigate(`file://${path.join(dir, "red.html")}`);
+      await b.setViewport(400, 200);
+      await b.page.evaluate(() => (document.body.textContent = "grown"));
+      const deadline = Date.now() + 5000;
+      while (last[0] !== 400 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+      expect(last).toEqual([400, 200]);
+    } finally {
+      await b.closeAll();
+    }
+  }, 60000);
+});

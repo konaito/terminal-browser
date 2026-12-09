@@ -29,7 +29,7 @@ Specter の中か、AppleScript が通るか、dist が src より新しいか�
 
 ## Drive
 
-通しの確認（22項目、所要約1分）:
+通しの確認（23項目、所要約1分）:
 
 ```bash
 .claude/skills/verify-terminal-browser/scripts/journey.sh
@@ -61,7 +61,8 @@ bun $S close $P
 ## Evidence
 
 - 置き場は本体の checkout の `artifacts/`（gitignore 済み）。journey.sh は `artifacts/verify-<日時>/`、first-run.sh は `artifacts/first-run-<日時>/` に書く。
-- `results.tsv` に項目ごとの PASS/FAIL と観測値が残る。ほかに `stty-before.txt` と `stty-after.txt`、終了時のエスケープ列を含む `exit.typescript`、`snapshot.txt`、`tmux-stderr.txt`、`dump-*.log` と png。
+- `results.tsv` に項目ごとの PASS/FAIL と観測値が残る。ほかに `stty-before.txt` と `stty-after.txt`、終了時のエスケープ列を含む `exit.typescript`、端末へ送った最後のページ画像 `last-page-frame.png`、`snapshot.txt`、`tmux-stderr.txt`、`dump-*.log` と png。
+- 描いた画像の大きさは `bun scripts/frames.ts <typescript> [out.png]` で読める。ページの画像の幅が `innerWidth × devicePixelRatio` と合わなければ、ペインの左上に縮んで出ている。
 - 画面の撮影（`01-open.png` など）は、Specter の窓が今の Space にあるときだけ撮れる。撮れなかったときは `notes.txt` にそう書き、判定には使わない。
 - 判定は利用者と同じ経路で行う。キーとマウスは Specter の AppleScript から端末へ送り、ページの中を直接いじらない。`action` を使うのは結果を読むときと、action 自体を確かめる項目だけ。
 
@@ -77,3 +78,5 @@ journey.sh は最後に、自分が割ったペインだけを閉じ、`tmux -L 
 - `~/.cache/puppeteer` は使わない（本人の環境で壊れた取得物が残っている）。`PUPPETEER_CACHE_DIR` を必ず指定する。
 - PATH の `terminal-browser`（`~/.local/bin`）は zenbu-labs の本家で別物。常に `node dist/main.js` を使う。
 - 届かない URL の確かめは `nonexistent.invalid` で行う（`.invalid` は名前解決に必ず失敗する予約語）。
+- dpr の期待値は `system_profiler SPDisplaysDataType` に Retina があれば 2、無ければ 1。
+- 狭く起動してから広げたときのフレームの大きさは `test/dump.test.ts` が確かめる（journey.sh のリサイズは縮めて戻すだけで、`script` で包まないのでフレームを読めない）。

@@ -1,4 +1,4 @@
-import type { AnsiParser } from "./ansi.js";
+import { AnsiParser } from "./ansi.js";
 import type { PxSize } from "./coords.js";
 
 /**
@@ -87,4 +87,33 @@ export function scaleFor(
   const cellHeight = px.height / cells.rows;
   // 等幅フォントの行の高さは 1x で 15〜22px、2x でその倍になる
   return cellHeight >= 26 ? 2 : 1;
+}
+
+interface CheckInput extends ProbeInput {
+  setRawMode?(mode: boolean): unknown;
+  resume(): void;
+  pause(): void;
+}
+
+/**
+ * Chrome を取得する前に、この端末で描けるかだけを確かめる（alt screen には入らない）。
+ * 描けない端末で約100MBの取得を待たせてから断らないため。
+ */
+export async function checkTerminal(
+  input: CheckInput,
+  output: { write(s: string): unknown; columns?: number; rows?: number },
+  env: Record<string, string | undefined>,
+): Promise<void> {
+  input.setRawMode?.(true);
+  input.resume();
+  try {
+    const r = await probeTerminal(new AnsiParser(), input, output, {
+      cols: output.columns ?? 80,
+      rows: output.rows ?? 24,
+    });
+    if (r.kitty === false) throw new Error(unsupportedMessage(env));
+  } finally {
+    input.setRawMode?.(false);
+    input.pause();
+  }
 }

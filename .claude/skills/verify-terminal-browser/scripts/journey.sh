@@ -53,14 +53,18 @@ check "open serves the action socket" $?  "$(act info)"
 sleep 1
 shot "$PANE" 01-open
 DPR=$(act eval 'devicePixelRatio')
-check "HiDPI: devicePixelRatio is 2 on Retina" $([[ $DPR == 2 ]]; print $?) "dpr=$DPR"
+WANT=1; system_profiler SPDisplaysDataType 2>/dev/null | grep -q Retina && WANT=2
+check "HiDPI: devicePixelRatio matches the display" $([[ $DPR == $WANT ]]; print $?) "dpr=$DPR want=$WANT"
 
 # --- 2. マウス（SGR-Pixels で 1pt ずつ動く）、キー、ホイール ---
 pane click "$PANE" 80 64; sleep 0.4; C1=$(act eval 'JSON.stringify(tb.lastClick)')
 pane click "$PANE" 81 65; sleep 0.4; C2=$(act eval 'JSON.stringify(tb.lastClick)')
 X1=$(print -r -- $C1 | tr -dc '0-9,' | cut -d, -f1); X2=$(print -r -- $C2 | tr -dc '0-9,' | cut -d, -f1)
 check "mouse: 1pt move = 1 CSS px (pixel precise)" $([[ -n $X1 && $((X2-X1)) == 1 ]]; print $?) "$C1 -> $C2"
-pane click "$PANE" 260 64; sleep 0.3
+# 入力欄の位置は、最初のクリックの点とページ座標のずれから求める（ペインの幅やフォントに依らない）
+Y1=$(print -r -- $C1 | tr -dc '0-9,' | cut -d, -f2)
+FR=$(act eval 'JSON.stringify((r=>[Math.round(r.x+r.width/2),Math.round(r.y+r.height/2)])(document.getElementById("field").getBoundingClientRect()))' | tr -dc '0-9,')
+pane click "$PANE" $(( ${FR%,*} + 80 - X1 )) $(( ${FR#*,} + 64 - Y1 )); sleep 0.3
 pane text "$PANE" "héllo 日本"; pane key "$PANE" a; sleep 0.6
 K=$(act eval 'tb.keys')
 check "keyboard: text reaches the focused input" $([[ $K == *"héllo 日本a"* ]]; print $?) "$K"
@@ -104,7 +108,11 @@ check "terminal modes restored (stty)" $(diff -q <(sed 1d "$OUT/stty-before.txt"
 # 終了時の列は script で記録して確かめる（Ctrl+C で終える）
 pane text "$PANE" "clear; script -q $OUT/exit.typescript node dist/main.js open $FIXTURE"; pane key "$PANE" enter
 waitfor 30 node dist/main.js action -- info; sleep 1
+IW=$(act eval 'innerWidth'); DPR2=$(act eval 'devicePixelRatio')
 pane key "$PANE" c control; sleep 2
+LASTF=$(bun "$SKILL/scripts/frames.ts" "$OUT/exit.typescript" "$OUT/last-page-frame.png" | grep -E '^id=[12] ' | tail -1)
+FW=$(print -r -- $LASTF | sed -E 's/.* ([0-9]+)x.*/\1/')
+check "page frames are drawn in physical pixels (innerWidth x dpr)" $([[ -n $FW && $(( FW - IW * DPR2 )) -ge -1 && $(( FW - IW * DPR2 )) -le 1 ]]; print $?) "$LASTF innerWidth=$IW dpr=$DPR2"
 TAIL=$(tail -c 40 "$OUT/exit.typescript" | cat -v)
 check "Ctrl+C leaves alt screen and turns mouse/pixel modes off" $([[ $TAIL == *'[?1016l^[[?1006l^[[?1003l^[[?25h^[[?1049l'* ]]; print $?) "$TAIL"
 check "SGR-Pixels was enabled (Specter answered DECRQM 1016)" $(grep -q $'\e\\[?1016h' "$OUT/exit.typescript"; print $?) "?1016h in typescript"

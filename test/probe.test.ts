@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { AnsiParser } from "../src/ansi.ts";
-import { PROBE_QUERY, probeTerminal, scaleFor, unsupportedMessage } from "../src/probe.ts";
+import { PROBE_QUERY, checkTerminal, probeTerminal, scaleFor, unsupportedMessage } from "../src/probe.ts";
 
 class FakeInput extends EventEmitter {
   off(ev: string, fn: (...a: never[]) => void) {
@@ -77,5 +77,44 @@ describe("scaleFor (HiDPI)", () => {
   test("TERMINAL_BROWSER_SCALE overrides the guess", () => {
     expect(scaleFor({ width: 698, height: 714 }, { cols: 41, rows: 21 }, { TERMINAL_BROWSER_SCALE: "1" })).toBe(1);
     expect(scaleFor({ width: 800, height: 408 }, { cols: 100, rows: 24 }, { TERMINAL_BROWSER_SCALE: "1.5" })).toBe(1.5);
+  });
+});
+
+describe("checkTerminal (before downloading Chrome)", () => {
+  function io(reply: string | null) {
+    const input = Object.assign(new FakeInput(), {
+      isTTY: true,
+      raw: false,
+      setRawMode(v: boolean) {
+        this.raw = v;
+      },
+      resume() {},
+      pause() {},
+    });
+    const output = {
+      isTTY: true,
+      columns: 80,
+      rows: 24,
+      write: (_s: string) => {
+        if (reply !== null) setTimeout(() => input.emit("data", Buffer.from(reply, "binary")), 5);
+        return true;
+      },
+      on() {},
+    };
+    return { input, output };
+  }
+
+  test("refuses a terminal without kitty graphics and leaves raw mode off", async () => {
+    const t = io("\x1b[?1;2c");
+    const err = await checkTerminal(t.input as never, t.output as never, { TMUX: "x" }).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toContain("tmux");
+    expect(t.input.raw).toBe(false);
+  });
+
+  test("passes a kitty-capable terminal", async () => {
+    const t = io("\x1b_Gi=31;OK\x1b\\\x1b[?62c");
+    await checkTerminal(t.input as never, t.output as never, {});
+    expect(t.input.raw).toBe(false);
   });
 });

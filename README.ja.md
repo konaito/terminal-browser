@@ -18,7 +18,7 @@ Electronもrustもswiftも使わない。ターミナルが提供する機能だ
 
 ## 動作要件
 
-- kitty graphics protocol対応ターミナル（kitty / ghostty / WezTerm / VS Code 1.80+ など）。対応しない端末（Terminal.app、tmux の中）では、空の画面にせず理由を1行で出して止まる
+- kitty graphics protocol対応ターミナル（kitty / ghostty / WezTerm / VS Code 1.80+ など）。起動時に kitty graphics を表示できるかを端末に問い合わせ、表示できない端末（Terminal.app、tmux の中）では空の画面にせず理由を1行で出して止まる。通しの確認は Specter（Ghostty の派生）で行っていて、ほかの端末はまだ確かめていない
 - Node.js 18+
 
 初回の起動で Chrome Headless Shell（約97MB）を puppeteer のキャッシュ（`~/.cache/puppeteer`、または `PUPPETEER_CACHE_DIR`）へ取得し、進み具合を表示する。npm 12 は依存の postinstall を既定で走らせないので、puppeteer の postinstall には頼らない。取得に失敗したときは、入っている Google Chrome を使う。`PUPPETEER_EXECUTABLE_PATH` で任意の Chrome を指定することもできる。
@@ -27,7 +27,7 @@ Electronもrustもswiftも使わない。ターミナルが提供する機能だ
 
 ```bash
 terminal-browser open <url>            # URLを開く（localhost:3000 やローカルhtmlパスもOK）
-terminal-browser open <url> --split right   # 右に分割したペインで開く（macOS の Specter / Ghostty）
+terminal-browser open <url> --split right   # 右に分割したペインで開く（macOS の Specter、Ghostty 1.4+）
 terminal-browser ls                    # 起動中インスタンス一覧
 terminal-browser action -- snapshot    # エージェント操作（click/fill/eval/read/tab...）
 terminal-browser open <url> --headless # TUIなしでaction専用サーブ
@@ -69,7 +69,7 @@ terminal-browser --dump-frame out.png <url>  # 描画した1フレームを保�
 | 入力 | 端末 + swiftバックグラウンドアプリ | 端末エスケープシーケンスのみ |
 | スムーズスクロール | あり（トラックパッド直読み） | ホイール単位 |
 | タブ | あり | あり（Ctrl+T / Ctrl+N、`action tab`） |
-| 分割ペイン | 自前実装 | `--split right` で Specter / Ghostty のペインを分割（AppleScript） |
+| 分割ペイン | 自前実装 | `--split right` で Specter / Ghostty 1.4+ のペインを分割（AppleScript） |
 | エージェント操作 | `action` CLI | `action` CLI（snapshot/click/fill/eval/read/tab） |
 | 配布 | curlインストーラー（129MB） | npm（コードは約29KB、Chrome Headless Shell は初回DL） |
 
@@ -77,7 +77,7 @@ terminal-browser --dump-frame out.png <url>  # 描画した1フレームを保�
 
 ```bash
 bun install
-bun test          # ユニットテストと統合テスト（176件）
+bun test          # ユニットテストと統合テスト（180件）
 bun run build     # tsc → dist/
 bun src/main.ts open example.com   # 開発実行
 ```

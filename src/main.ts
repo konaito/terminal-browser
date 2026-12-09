@@ -7,6 +7,7 @@ import puppeteer from "puppeteer";
 import { BrowserAdapter } from "./browser.js";
 import { realChromeDeps, resolveBrowser, type BrowserChoice } from "./chrome.js";
 import { parseArgs, type SplitDir } from "./cli.js";
+import { checkTerminal } from "./probe.js";
 import { planSplit } from "./split.js";
 import { request, requestNewestLive } from "./client.js";
 import { instancesDir, listSockets, socketPath } from "./registry.js";
@@ -24,7 +25,7 @@ Actions: snapshot / click <sel|@ref> / fill <sel> <text> / type / eval <js>
 
 Keys: Ctrl+L url / Ctrl+R reload / Ctrl+T new tab / Ctrl+N next tab / Ctrl+W close tab / Ctrl+C or Ctrl+Q quit
 Requires a kitty-graphics-capable terminal (kitty, ghostty, WezTerm, ...).
---split works in Specter and Ghostty on macOS.
+--split works in Specter and Ghostty 1.4+ on macOS.
 The first run downloads Chrome Headless Shell (~97 MB) into puppeteer's cache.
 `;
 
@@ -161,6 +162,8 @@ async function main(): Promise<void> {
       else {
         // TTY でなければ、Chrome を取得する前に止める
         if (!process.stdout.isTTY) throw new Error("terminal-browser needs a TTY (try --dump-frame for headless use)");
+        // 描けない端末（tmux の中など）で Chrome を取得してから断らないよう、先に確かめる
+        await checkTerminal(process.stdin, process.stdout, process.env);
         await openApp(cmd.url, processIO(), await chooseBrowser());
       }
       break;

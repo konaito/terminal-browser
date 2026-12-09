@@ -38,8 +38,10 @@ No Electron, no rust, no swift. Everything the terminal already provides.
 ## Requirements
 
 - A kitty-graphics-capable terminal (ghostty / kitty / WezTerm / VS Code 1.80+ …).
-  Elsewhere (Terminal.app, inside tmux) it stops with a one-line explanation
-  instead of a blank screen.
+  At startup it asks the terminal whether it can show kitty graphics; where it
+  cannot (Terminal.app, inside tmux) it stops with a one-line explanation
+  instead of a blank screen. End-to-end checks run in Specter (a Ghostty fork);
+  other terminals are expected to work but are not verified yet.
 - Node.js 18+
 
 On the first run, terminal-browser downloads Chrome Headless Shell (about 97 MB)
@@ -52,7 +54,7 @@ can also point it at any Chrome with `PUPPETEER_EXECUTABLE_PATH`.
 
 ```bash
 terminal-browser open <url>                 # open a url (localhost:3000 and local html paths work too)
-terminal-browser open <url> --split right   # open in a split pane (Specter / Ghostty on macOS)
+terminal-browser open <url> --split right   # open in a split pane (macOS: Specter, Ghostty 1.4+)
 terminal-browser ls                         # list running instances
 terminal-browser action -- snapshot         # drive it from an agent (click/fill/eval/read/tab...)
 terminal-browser open <url> --headless      # serve the action API without a TUI
@@ -96,7 +98,7 @@ rounded tabs, hover states and the focus ring look and behave like a real browse
 | Input | terminal + swift background app | terminal escape sequences only |
 | Smooth scrolling | yes (raw trackpad events) | wheel-step |
 | Tabs | yes | yes (Ctrl+T / Ctrl+N, `action tab`) |
-| Split panes | built-in | `--split right` splits the pane in Specter / Ghostty (AppleScript) |
+| Split panes | built-in | `--split right` splits the pane in Specter / Ghostty 1.4+ (AppleScript) |
 | Agent control | `action` CLI | `action` CLI (snapshot/click/fill/eval/read/tab) |
 | Distribution | 129MB curl installer | npm (~29KB of code, Chrome Headless Shell on first run) |
 
@@ -104,7 +106,7 @@ rounded tabs, hover states and the focus ring look and behave like a real browse
 
 ```bash
 bun install
-bun test          # unit + integration tests (176, written test-first)
+bun test          # unit + integration tests (180, written test-first)
 bun run build     # tsc → dist/
 bun src/main.ts open example.com   # run from source
 ```
