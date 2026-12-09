@@ -131,6 +131,14 @@ check "the split pane closes after Ctrl+Q" $([[ -n $SP && $(pane exists $SP) == 
 pane text "$PANE" "clear; tmux -L tbverify -f /dev/null new-session \"node dist/main.js open $FIXTURE 2> $OUT/tmux-stderr.txt; echo exit=\\\$? >> $OUT/tmux-stderr.txt\""; pane key "$PANE" enter
 waitfor 15 grep -q exit= "$OUT/tmux-stderr.txt"
 check "inside tmux: one-line explanation, exit 1" $(grep -q 'inside tmux' "$OUT/tmux-stderr.txt" && grep -q 'exit=1' "$OUT/tmux-stderr.txt"; print $?) "$(head -1 $OUT/tmux-stderr.txt)"
+check "refusal tells how to skip it (TERMINAL_BROWSER_FORCE=1)" $(grep -q 'TERMINAL_BROWSER_FORCE=1' "$OUT/tmux-stderr.txt"; print $?) "$(sed -n 2p $OUT/tmux-stderr.txt)"
+# TERMINAL_BROWSER_FORCE=1 なら断らずに Chrome まで進む（tmux が画像を捨てるので画面は空のまま。描画は確かめない）
+pane text "$PANE" "clear; tmux -L tbverify -f /dev/null new-session \"TERMINAL_BROWSER_FORCE=1 node dist/main.js open $FIXTURE 2> $OUT/tmux-force-stderr.txt; echo exit=\\\$? >> $OUT/tmux-force-stderr.txt\""; pane key "$PANE" enter
+waitfor 30 node dist/main.js action -- info
+check "inside tmux with TERMINAL_BROWSER_FORCE=1: starts and serves the action socket" $? "$(act info | head -1)"
+tmux -L tbverify send-keys C-q
+waitfor 15 grep -q exit= "$OUT/tmux-force-stderr.txt"
+check "forced run in tmux quits with Ctrl+Q, exit 0" $(grep -q 'exit=0' "$OUT/tmux-force-stderr.txt"; print $?) "$(tail -1 $OUT/tmux-force-stderr.txt)"
 NT=$(node dist/main.js open "$FIXTURE" < /dev/null 2>&1 | cat); NTC=$?
 check "no TTY: clear message" $([[ $NT == *"needs a TTY"* ]]; print $?) "$NT"
 node dist/main.js --dump-frame "$OUT/bad.png" nonexistent.invalid > "$OUT/dump-bad.log" 2>&1; DC=$?

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
 import { AnsiParser } from "../src/ansi.ts";
-import { PROBE_QUERY, checkTerminal, probeTerminal, scaleFor, unsupportedMessage } from "../src/probe.ts";
+import { PROBE_QUERY, checkTerminal, probeTerminal, refusal, scaleFor, unsupportedMessage } from "../src/probe.ts";
 
 class FakeInput extends EventEmitter {
   off(ev: string, fn: (...a: never[]) => void) {
@@ -65,6 +65,27 @@ describe("unsupportedMessage", () => {
     expect(msg).toContain("Apple_Terminal");
     expect(msg).toContain("Ghostty");
   });
+  test("tells how to skip the check, in tmux and elsewhere", () => {
+    expect(unsupportedMessage({ TMUX: "x" })).toContain("TERMINAL_BROWSER_FORCE=1");
+    expect(unsupportedMessage({ TERM_PROGRAM: "vscode" })).toContain("TERMINAL_BROWSER_FORCE=1");
+  });
+});
+
+describe("refusal (TERMINAL_BROWSER_FORCE)", () => {
+  test("refuses only when the terminal answered DA1 without kitty graphics", () => {
+    expect(refusal(false, {})).toContain("does not support");
+    expect(refusal(false, { TMUX: "x" })).toContain("tmux");
+    expect(refusal(true, { TMUX: "x" })).toBeNull();
+    expect(refusal(undefined, {})).toBeNull();
+  });
+  test("TERMINAL_BROWSER_FORCE=1 skips the refusal, also inside tmux", () => {
+    expect(refusal(false, { TERMINAL_BROWSER_FORCE: "1" })).toBeNull();
+    expect(refusal(false, { TMUX: "x", TERMINAL_BROWSER_FORCE: "1" })).toBeNull();
+  });
+  test("empty or 0 does not skip", () => {
+    expect(refusal(false, { TERMINAL_BROWSER_FORCE: "" })).not.toBeNull();
+    expect(refusal(false, { TERMINAL_BROWSER_FORCE: "0" })).not.toBeNull();
+  });
 });
 
 describe("scaleFor (HiDPI)", () => {
@@ -109,6 +130,12 @@ describe("checkTerminal (before downloading Chrome)", () => {
     const err = await checkTerminal(t.input as never, t.output as never, { TMUX: "x" }).catch((e: Error) => e);
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toContain("tmux");
+    expect(t.input.raw).toBe(false);
+  });
+
+  test("TERMINAL_BROWSER_FORCE=1 passes a terminal that was refused, inside tmux too", async () => {
+    const t = io("\x1b[?1;2c");
+    await checkTerminal(t.input as never, t.output as never, { TMUX: "x", TERMINAL_BROWSER_FORCE: "1" });
     expect(t.input.raw).toBe(false);
   });
 

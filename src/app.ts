@@ -3,7 +3,7 @@ import { AnsiParser } from "./ansi.js";
 import { BrowserAdapter, type ChromeUiAction } from "./browser.js";
 import type { BrowserChoice } from "./chrome.js";
 import type { TermSize } from "./coords.js";
-import { probeTerminal, scaleFor, unsupportedMessage } from "./probe.js";
+import { probeTerminal, refusal, scaleFor } from "./probe.js";
 import { instancesDir, socketPath } from "./registry.js";
 import { startServer, type ServerHandle } from "./server.js";
 import { Session, type Command } from "./session.js";
@@ -54,10 +54,11 @@ export async function openApp(
 
   const { cols, rows } = term.cells();
   const probe = await probeTerminal(parser, io.input, io.output, { cols, rows });
-  if (probe.kitty === false) {
-    // 画像を出せない端末では空の画面のまま待たせず、理由を1行で返す
+  const reason = refusal(probe.kitty, process.env);
+  if (reason) {
+    // 画像を出せない端末では空の画面のまま待たせず、理由と飛ばし方を返す
     term.restore();
-    throw new Error(unsupportedMessage(process.env));
+    throw new Error(reason);
   }
   const px = probe.px;
   const size: TermSize = { cols, rows, pxWidth: px.width, pxHeight: px.height };

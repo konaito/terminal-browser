@@ -39,9 +39,13 @@ No Electron, no rust, no swift. Everything the terminal already provides.
 
 - A kitty-graphics-capable terminal (ghostty / kitty / WezTerm / VS Code 1.80+ …).
   At startup it asks the terminal whether it can show kitty graphics; where it
-  cannot (Terminal.app, inside tmux) it stops with a one-line explanation
-  instead of a blank screen. End-to-end checks run in Specter (a Ghostty fork);
-  other terminals are expected to work but are not verified yet.
+  cannot (Terminal.app, inside tmux) it stops with a one-line explanation and
+  the way to skip the check, instead of a blank screen. End-to-end checks run
+  in Specter (a Ghostty fork); other terminals, VS Code included, are not
+  verified yet.
+- If the check refuses a terminal that can draw kitty graphics, skip it with
+  `TERMINAL_BROWSER_FORCE=1 terminal-browser open <url>`, or put
+  `export TERMINAL_BROWSER_FORCE=1` in your shell profile.
 - Node.js 18+
 
 On the first run, terminal-browser downloads Chrome Headless Shell (about 97 MB)

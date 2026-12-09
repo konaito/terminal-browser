@@ -1,6 +1,6 @@
 ---
 name: verify-terminal-browser
-description: terminal-browser（端末の中で動く Chromium、kitty graphics と CDP）を Specter の実端末で起動から終了まで動かし、状態とデータで判定する台本。描画、マウス、キー、ホイール、リサイズ、URL バー、タブ、届かない URL、action の往復、終了後の端末の復元、--split、tmux と TTY なしの案内、初回の Chrome 取得（空キャッシュでの npx）を確かめる。terminal-browser の src を変えたとき、PR を出す前、「実端末で確かめて」と言われたときに使う。
+description: terminal-browser（端末の中で動く Chromium、kitty graphics と CDP）を Specter の実端末で起動から終了まで動かし、状態とデータで判定する台本。描画、マウス、キー、ホイール、リサイズ、URL バー、タブ、届かない URL、action の往復、終了後の端末の復元、--split、tmux と TTY なしの案内、断りを飛ばす TERMINAL_BROWSER_FORCE、初回の Chrome 取得（空キャッシュでの npx）を確かめる。terminal-browser の src を変えたとき、PR を出す前、「実端末で確かめて」と言われたときに使う。
 ---
 
 # verify-terminal-browser
@@ -29,7 +29,7 @@ Specter の中か、AppleScript が通るか、dist が src より新しいか�
 
 ## Drive
 
-通しの確認（23項目、所要約1分）:
+通しの確認（26項目、所要約1分）:
 
 ```bash
 .claude/skills/verify-terminal-browser/scripts/journey.sh

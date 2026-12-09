@@ -18,7 +18,8 @@ Electronもrustもswiftも使わない。ターミナルが提供する機能だ
 
 ## 動作要件
 
-- kitty graphics protocol対応ターミナル（kitty / ghostty / WezTerm / VS Code 1.80+ など）。起動時に kitty graphics を表示できるかを端末に問い合わせ、表示できない端末（Terminal.app、tmux の中）では空の画面にせず理由を1行で出して止まる。通しの確認は Specter（Ghostty の派生）で行っていて、ほかの端末はまだ確かめていない
+- kitty graphics protocol対応ターミナル（kitty / ghostty / WezTerm / VS Code 1.80+ など）。起動時に kitty graphics を表示できるかを端末に問い合わせ、表示できない端末（Terminal.app、tmux の中）では空の画面にせず、理由を1行で出し、飛ばし方を添えて止まる。通しの確認は Specter（Ghostty の派生）で行っていて、VS Code を含むほかの端末はまだ確かめていない
+- kitty graphics を描ける端末なのに断られたときは、`TERMINAL_BROWSER_FORCE=1 terminal-browser open <url>` で判定を飛ばせる。毎回飛ばすなら、シェルの設定ファイルに `export TERMINAL_BROWSER_FORCE=1` を書く
 - Node.js 18+
 
 初回の起動で Chrome Headless Shell（約97MB）を puppeteer のキャッシュ（`~/.cache/puppeteer`、または `PUPPETEER_CACHE_DIR`）へ取得し、進み具合を表示する。npm 12 は依存の postinstall を既定で走らせないので、puppeteer の postinstall には頼らない。取得に失敗したときは、入っている Google Chrome を使う。`PUPPETEER_EXECUTABLE_PATH` で任意の Chrome を指定することもできる。

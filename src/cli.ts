@@ -10,7 +10,8 @@ export type CliCommand =
   | { cmd: "usage"; message: string };
 
 export function parseArgs(argv: string[]): CliCommand {
-  if (argv.length === 0 || argv[0] === "--help" || argv[0] === "help") {
+  // open の後ろの --help も help にする（url として開かない）
+  if (argv.length === 0 || argv[0] === "help" || (argv[0] !== "action" && argv.includes("--help"))) {
     return { cmd: "help" };
   }
   if (argv[0] === "--version" || argv[0] === "-v") {

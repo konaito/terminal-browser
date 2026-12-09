@@ -21,6 +21,11 @@ describe("parseArgs", () => {
     expect(parseArgs(["--help"])).toEqual({ cmd: "help" });
   });
 
+  test("open --help shows help instead of opening a url named --help", () => {
+    expect(parseArgs(["open", "--help"])).toEqual({ cmd: "help" });
+    expect(parseArgs(["open", "example.com", "--help"])).toEqual({ cmd: "help" });
+  });
+
   test("--version shows version", () => {
     expect(parseArgs(["--version"])).toEqual({ cmd: "version" });
   });

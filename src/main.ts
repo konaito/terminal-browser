@@ -25,6 +25,7 @@ Actions: snapshot / click <sel|@ref> / fill <sel> <text> / type / eval <js>
 
 Keys: Ctrl+L url / Ctrl+R reload / Ctrl+T new tab / Ctrl+N next tab / Ctrl+W close tab / Ctrl+C or Ctrl+Q quit
 Requires a kitty-graphics-capable terminal (kitty, ghostty, WezTerm, ...).
+If the startup check refuses a terminal that can draw, set TERMINAL_BROWSER_FORCE=1.
 --split works in Specter and Ghostty 1.4+ on macOS.
 The first run downloads Chrome Headless Shell (~97 MB) into puppeteer's cache.
 `;

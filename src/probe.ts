@@ -57,19 +57,42 @@ export function probeTerminal(
   });
 }
 
-/** kitty graphics を表示できない端末で起動したときの1行の案内。 */
+/** 判定が外れて断られたときに飛ばす環境変数。断りの文、help、README に同じ名前を出す。 */
+export const FORCE_ENV = "TERMINAL_BROWSER_FORCE";
+
+/**
+ * kitty graphics を表示できない端末で起動したときの案内。1行目が理由、2行目が飛ばし方。
+ * 1行目の文言は verify-terminal-browser の journey.sh が grep する。
+ */
 export function unsupportedMessage(env: Record<string, string | undefined>): string {
+  const skip = `If this terminal can show kitty graphics anyway, run again with ${FORCE_ENV}=1 to skip this check.`;
   if (env.TMUX) {
     return (
       "terminal-browser cannot draw inside tmux (tmux drops kitty graphics). " +
-      "Run it outside tmux in Ghostty, kitty, or WezTerm."
+      "Run it outside tmux in Ghostty, kitty, or WezTerm.\n" +
+      skip
     );
   }
   const term = env.TERM_PROGRAM ?? env.TERM ?? "this terminal";
   return (
     `${term} does not support the kitty graphics protocol, so pages cannot be drawn. ` +
-    "Use Ghostty, kitty, or WezTerm (or try --dump-frame <out.png> <url>)."
+    "Use Ghostty, kitty, or WezTerm (or try --dump-frame <out.png> <url>).\n" +
+    skip
   );
+}
+
+/**
+ * 起動を断る理由。断らないときは null。端末が DA1 に答えたのに a=q に答えなかったときだけ断る。
+ * TERMINAL_BROWSER_FORCE が空でも 0 でもなければ断らない（描けるのに a=q に答えない端末のため）。
+ */
+export function refusal(
+  kitty: boolean | undefined,
+  env: Record<string, string | undefined>,
+): string | null {
+  if (kitty !== false) return null;
+  const force = env[FORCE_ENV];
+  if (force && force !== "0") return null;
+  return unsupportedMessage(env);
 }
 
 /**
@@ -111,7 +134,8 @@ export async function checkTerminal(
       cols: output.columns ?? 80,
       rows: output.rows ?? 24,
     });
-    if (r.kitty === false) throw new Error(unsupportedMessage(env));
+    const reason = refusal(r.kitty, env);
+    if (reason) throw new Error(reason);
   } finally {
     input.setRawMode?.(false);
     input.pause();
